@@ -5,93 +5,26 @@ import {
   haloFrame, haloUnframe, HALO_CHUNK, assertSendable,
 } from './core/protocol.js';
 import { deviceFromName } from './core/devices.js';
+import { trace, startTrace } from './trace.js';
 
 const HEARTBEAT_MS = 10000;
 
-// Connection tracing that works on a phone, where there is no console. Every
-// line is kept in localStorage (so it survives the disconnect and reload) and
-// shown in a floating on-screen panel with Copy/Clear. A disconnect can thus
-// be told apart from the firmware's 9s sign-in watchdog after the fact.
-// On by default; silence with window.bleTrace = false or ?trace=off.
 const hex = b => Array.from(b, x => x.toString(16).padStart(2, '0')).join(' ');
-const LOG_KEY = 'bleLog';
-const LOG_CAP = 400;
-
-function traceEnabled() {
-  if (globalThis.bleTrace === false) return false;
-  if (globalThis.bleTrace === true) return true;
-  try { return new URLSearchParams(location.search).get('trace') !== 'off'; } catch { return true; }
+const OPS = {
+  0x07: 'accessInfo', 0x08: 'auth reply', 0x01: 'verified1', 0x02: 'verified2', 0x80: 'control', 0x81: 'drill',
+  0x83: 'heartbeat', 0x84: 'modify',
+};
+const CONTROL = ['wake', 'stop', 'pause', 'resume'];
+/** Human name of an outgoing command, for the trace. */
+function opName(b) {
+  if (b[0] === 0x80) return `control ${CONTROL[b[3]] ?? b[3]}`;
+  if (b[0] === 0x81) return `drill (mode ${b[3]}, value ${b[4] | (b[5] << 8)}, random ${b[6]})`;
+  return OPS[b[0]] ?? `op 0x${b[0]?.toString(16)}`;
 }
+const bleTrace = (...a) => trace('ble', a.map(x => (typeof x === 'string' ? x : JSON.stringify(x))).join(' '));
 
-let logLines = [];
-try { logLines = JSON.parse(localStorage.getItem(LOG_KEY)) || []; } catch { logLines = []; }
-let logBody = null;
-
-function logPersist() {
-  try { localStorage.setItem(LOG_KEY, JSON.stringify(logLines.slice(-LOG_CAP))); } catch { /* quota/private */ }
-}
-
-function logCopy() {
-  const text = logLines.join('\n');
-  try {
-    navigator.clipboard?.writeText(text);
-  } catch { /* fall through */ }
-  const ta = document.createElement('textarea');
-  ta.value = text; ta.style.position = 'fixed'; ta.style.opacity = '0';
-  document.body.appendChild(ta); ta.select();
-  try { document.execCommand('copy'); } catch { /* ignore */ }
-  ta.remove();
-}
-
-function mountLogPanel() {
-  if (logBody || typeof document === 'undefined' || !document.body || !traceEnabled()) return;
-  const wrap = document.createElement('div');
-  wrap.style.cssText = 'position:fixed;left:0;right:0;bottom:0;z-index:2147483647;font:11px/1.4 ui-monospace,Menlo,Consolas,monospace;background:#111;padding-bottom:env(safe-area-inset-bottom)';
-  const bar = document.createElement('div');
-  bar.style.cssText = 'display:flex;gap:8px;align-items:center;background:#111;color:#4ade80;padding:5px 10px';
-  const title = document.createElement('span');
-  title.style.cssText = 'flex:1;font-weight:bold';
-  const body = document.createElement('div');
-  body.style.cssText = 'max-height:42vh;overflow:auto;background:rgba(0,0,0,.92);color:#e5e7eb;padding:6px 10px;white-space:pre-wrap;word-break:break-all';
-  let open = false;
-  try { open = localStorage.getItem('bleLogOpen') === '1'; } catch { /* ignore */ }
-  const refreshTitle = () => { title.textContent = `BLE trace (${logLines.length}) ${open ? '▼' : '▲'}`; };
-  const setOpen = o => { open = o; body.style.display = o ? 'block' : 'none'; try { localStorage.setItem('bleLogOpen', o ? '1' : '0'); } catch { /* ignore */ } refreshTitle(); };
-  title.onclick = () => setOpen(!open);
-  const mkBtn = (label, fn) => { const b = document.createElement('button'); b.textContent = label; b.style.cssText = 'background:#333;color:#fff;border:0;border-radius:4px;padding:3px 8px'; b.onclick = fn; return b; };
-  bar.append(title, mkBtn('Copy', logCopy), mkBtn('Clear', () => { logLines = []; logPersist(); body.textContent = ''; refreshTitle(); }));
-  wrap.append(bar, body);
-  document.body.appendChild(wrap);
-  // Publish the panel height so app.css lifts the bottom bar above it
-  // instead of the panel covering the app's buttons.
-  const syncHeight = () => document.documentElement.style.setProperty('--trace-h', `${wrap.offsetHeight}px`);
-  if (typeof ResizeObserver !== 'undefined') new ResizeObserver(syncHeight).observe(wrap);
-  syncHeight();
-  logBody = body;
-  body.textContent = logLines.join('\n');
-  setOpen(open);
-  body.scrollTop = body.scrollHeight;
-}
-
-if (typeof document !== 'undefined') {
-  if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mountLogPanel);
-  else mountLogPanel();
-}
-
-function makeTrace() {
-  let t0 = 0;
-  return (...a) => {
-    if (!traceEnabled()) return;
-    if (a[0] === 'reset') { t0 = performance.now(); return; }
-    const line = `[+${((performance.now() - t0) / 1000).toFixed(2)}s] ` + a.map(x => typeof x === 'string' ? x : JSON.stringify(x)).join(' ');
-    console.log('[ble]', line);
-    logLines.push(line);
-    if (logLines.length > LOG_CAP) logLines = logLines.slice(-LOG_CAP);
-    logPersist();
-    mountLogPanel();
-    if (logBody) { logBody.textContent = logLines.join('\n'); logBody.scrollTop = logBody.scrollHeight; }
-  };
-}
+// The old BLE-only log lived in localStorage; traces replace it.
+try { localStorage.removeItem('bleLog'); } catch { /* ignore */ }
 
 class RobotBase extends EventTarget {
   constructor() {
@@ -103,12 +36,15 @@ class RobotBase extends EventTarget {
   }
 
   setConnection(c) {
+    if (c !== this.connection) trace('ble', `connection ${this.connection} -> ${c}`);
     this.connection = c;
     this.dispatchEvent(new CustomEvent('connection', { detail: c }));
   }
 
   handle(bytes) {
     const msg = parseNotification(haloUnframe(bytes));
+    // Progress is traced by the runner with its context; heartbeats are noise.
+    if (msg.type !== 'progress' && msg.type !== 'heartbeat') trace('ble', `rx ${msg.type}`, msg);
     if (msg.type === 'status') this.state = msg.state;
     this.dispatchEvent(new CustomEvent('message', { detail: msg }));
   }
@@ -121,15 +57,15 @@ export class BleRobot extends RobotBase {
   #queue = Promise.resolve();
   #heartbeat = null;
   #linked = false; // true once gatt.connect() succeeded
-  #trace = makeTrace();
+  #trace = bleTrace;
 
   static get supported() {
     return 'bluetooth' in navigator;
   }
 
   async connect() {
+    startTrace('connect');
     this.setConnection('connecting');
-    this.#trace('reset');
     try {
       this.#device = await navigator.bluetooth.requestDevice({
         filters: [{ services: [SERVICE_ADV] }, { namePrefix: 'NOVA' }, { namePrefix: 'HALO' }],
@@ -193,7 +129,13 @@ export class BleRobot extends RobotBase {
 
   send(bytes) {
     let data = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
-    assertSendable(this.model, data);
+    try {
+      assertSendable(this.model, data);
+    } catch (e) {
+      this.#trace('refused to send', opName(data), e.message);
+      throw e;
+    }
+    const name = opName(data), payload = data;
     // The Halo wraps every command in a CRC frame, written in 252-byte chunks.
     const chunks = [];
     if (this.model === 'halo') {
@@ -202,8 +144,20 @@ export class BleRobot extends RobotBase {
     } else {
       chunks.push(data);
     }
+    const t0 = performance.now();
+    this.#trace(`tx ${name}: ${payload.length} B${chunks.length > 1 ? ` in ${chunks.length} chunks` : ''}`, hex(payload));
+    if (!this.#write) this.#trace(`tx ${name} dropped: not connected`);
+    let failed = false;
     for (const c of chunks) {
-      this.#queue = this.#queue.then(() => this.#write?.writeValue(c)).catch(e => this.#trace('BLE write failed', e?.message ?? e));
+      this.#queue = this.#queue.then(() => this.#write?.writeValue(c)).catch(e => {
+        failed = true;
+        this.#trace(`BLE write failed (${name})`, e?.message ?? e);
+      });
+    }
+    // Write time (including waiting behind earlier writes) matters for batch
+    // gaps; for heartbeats it would only add noise.
+    if (payload[0] !== 0x83) {
+      this.#queue = this.#queue.then(() => { if (!failed) this.#trace(`tx ${name} written in ${Math.round(performance.now() - t0)} ms`); });
     }
     return this.#queue;
   }
@@ -279,6 +233,7 @@ export class MockRobot extends RobotBase {
   }
 
   async connect() {
+    startTrace('connect (simulator)');
     this.setConnection('connecting');
     await new Promise(r => setTimeout(r, 400));
     this.model = new URLSearchParams(location.search).get('mock') === 'halo' ? 'halo' : 'nova';
@@ -295,6 +250,7 @@ export class MockRobot extends RobotBase {
   async send(bytes) {
     const b = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes);
     assertSendable(this.model, b);
+    if (b[0] !== 0x83) trace('ble', `tx ${opName(b)} (simulator): ${b.length} B`, hex(b));
     this.#ballSize = this.model === 'halo' ? 56 : 24;
     const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
     if (b[0] === 0x81) {

@@ -11,6 +11,7 @@ import { ServeDetector, analyzeCalibration, classify, DEFAULT_TUNING } from '../
 import { CMD, MODE, STATE, drillPacket, packBall } from '../../core/protocol.js';
 import { rollBall } from '../../core/variation.js';
 import { newDrill } from '../../core/drills.js';
+import { trace } from '../../trace.js';
 
 const TRIALS_KEY = 'novaplus.lab.trials.v1';
 const DEFAULTS = { sensitivity: 7, triggerOn: 3, maxGapMs: 900, vibrate: true, method: 'restart', freq: 50, autoFire: false, ball: '', calib: null, tuning: null };
@@ -233,6 +234,7 @@ export function render(view, ctx) {
 
   micBtn.addEventListener('click', async () => {
     if (mic.running) {
+      trace('lab', 'mic stop');
       mic.stop();
       paintMic();
       return;
@@ -241,8 +243,10 @@ export function render(view, ctx) {
     micBtn.disabled = true;
     try {
       await mic.start(detectorOptions());
+      trace('lab', 'mic start', { detector: detectorOptions(), tuning: tune, triggerOn: cfg.triggerOn, maxGapMs: cfg.maxGapMs });
       serve.reset();
     } catch (e) {
+      trace('lab', `mic failed: ${e?.name} ${e?.message ?? e}`);
       toast(e?.name === 'NotAllowedError' ? 'Microphone permission was denied.' : `Microphone failed: ${e?.message ?? e}`, 4000);
     }
     micBtn.disabled = false;
@@ -277,7 +281,12 @@ export function render(view, ctx) {
     paintPlot();
     const why = classify(o, tune);
     const entry = { level: db(o.peakHp), bright: o.bright, rise: o.rise };
-    const addLog = l => { log.unshift({ ...entry, ...l }); log.length = Math.min(log.length, 14); paintLog(); };
+    const addLog = l => {
+      trace('lab', 'sound', { ...entry, ...l, perf: Math.round(o.perf) });
+      log.unshift({ ...entry, ...l });
+      log.length = Math.min(log.length, 14);
+      paintLog();
+    };
     if (calib) return addLog({ calib: true, why });
     if (why) return addLog({ why });
     const r = serve.push(o.perf);
@@ -285,6 +294,7 @@ export function render(view, ctx) {
     addLog({ ...r, dt: r.ignored ? null : o.perf - runStart });
     if (!r.trigger) return paintDots(r.n);
     serves++;
+    trace('lab', `serve ${serves} detected${cfg.autoFire ? ', firing' : ''}`);
     flashUntil = performance.now() + 1200;
     paintDots(cfg.triggerOn);
     light.classList.add('hit');
@@ -355,6 +365,7 @@ export function render(view, ctx) {
     if (!mic.running) return toast('Start listening first');
     if (!ready() || phase !== 'idle') return toast('Connect the robot first (card 2), with nothing running');
     calib = { t0: performance.now(), shots: [], timer: setTimeout(endCalib, 25000) };
+    trace('lab', `calibration start: ${CALIB_BALLS} balls`);
     phase = 'calibrating';
     paintMic();
     paintRobot();
@@ -379,6 +390,7 @@ export function render(view, ctx) {
     const c = calib;
     if (!c) return;
     const res = analyzeCalibration(c.shots, onsets.filter(o => o.perf >= c.t0));
+    trace('lab', `calibration end: ${c.shots.length} shots reported`, res);
     cancelCalib();
     if (!res) {
       toast(c.shots.length
@@ -424,6 +436,7 @@ export function render(view, ctx) {
       await robot.send(bytes);
       return true;
     } catch (e) {
+      trace('lab', `send failed: ${e?.message ?? e}`);
       toast(`Send failed: ${e?.message ?? e}`, 3500);
       return false;
     }
@@ -432,6 +445,7 @@ export function render(view, ctx) {
   async function arm() {
     if (!ready() || phase !== 'idle') return;
     phase = 'arming';
+    trace('lab', `arm (${cfg.method})`);
     paintRobot();
     if (!await send(drillPacket([buildBall()], MODE.endless, 0, false))) phase = 'idle';
     paintRobot();
@@ -444,6 +458,7 @@ export function render(view, ctx) {
     trial = { method: cfg.method, device: device(), at: new Date().toISOString(), t0,
       servePerf, ackMs: null, firedMs: null, extraBalls: 0, sounds: null };
     phase = 'firing';
+    trace('lab', `fire (${cfg.method})${servePerf == null ? '' : ' after a detected serve'}`);
     paintRobot();
     const ok = await send(cfg.method === 'restart' ? drillPacket([buildBall()], MODE.groups, 1, false) : CMD.resume);
     if (!trial) return;
@@ -460,6 +475,7 @@ export function render(view, ctx) {
     delete t.timer;
     t.firedMs = firedPerf == null ? null : firedPerf - t.t0;
     if (t.servePerf != null && firedPerf != null) t.serveToFiredMs = firedPerf - t.servePerf;
+    trace('lab', `trial done: ${t.firedMs == null ? 'no ball reported' : `ball reported ${Math.round(t.firedMs)} ms after the command`}`, t);
     if (t.method === 'pause') { send(CMD.pause); phase = 'armed'; } else phase = 'idle';
     trials.unshift(t);
     trials = trials.slice(0, 50);
@@ -476,6 +492,7 @@ export function render(view, ctx) {
   }
 
   function stopRobot() {
+    trace('lab', `stop (phase ${phase})`);
     if (trial) { clearTimeout(trial.timer); trial = null; }
     if (calib) { clearTimeout(calib.timer); calib = null; paintMic(); }
     if (phase !== 'idle' && robot.connection === 'ready') send(CMD.stop);

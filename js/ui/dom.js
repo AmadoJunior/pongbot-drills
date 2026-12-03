@@ -1,4 +1,5 @@
 // Small DOM helpers shared by the screens.
+import { trace } from '../trace.js';
 
 export const $ = (sel, root = document) => root.querySelector(sel);
 export const $$ = (sel, root = document) => [...root.querySelectorAll(sel)];
@@ -9,6 +10,7 @@ export const fmt = (v, step = 1) => (step < 1 ? v.toFixed(1) : String(Math.round
 
 let toastTimer;
 export function toast(msg, ms = 2200) {
+  trace('ui', `toast: ${msg}`);
   const el = $('#toast');
   el.textContent = msg;
   el.hidden = false;
@@ -36,7 +38,7 @@ export function confirmDialog(title, text, ok = 'Confirm', cancel = 'Cancel') {
   return new Promise(resolve => {
     openModal(`<h2>${esc(title)}</h2>${text ? `<p>${esc(text)}</p>` : ''}
       <div class="row"><button class="btn ghost" data-v="0">${esc(cancel)}</button><button class="btn" data-v="1">${esc(ok)}</button></div>`,
-    v => resolve(v === '1'));
+    v => { trace('ui', `dialog "${title}": ${v === '1' ? ok : cancel}`); resolve(v === '1'); });
   });
 }
 

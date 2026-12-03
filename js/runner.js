@@ -18,6 +18,15 @@ import { drillHasVariation, nextBatch, buildCycle, maxBalls } from './core/sched
 import { rollBall } from './core/variation.js';
 import { deviceOf } from './core/devices.js';
 import * as timing from './core/timing.js';
+import { trace } from './trace.js';
+
+// Compact view of one upload entry for the trace: ball number, repetitions
+// and the rolled values actually sent.
+const entryInfo = e => ({
+  ball: e.ballIndex + 1, reps: e.reps,
+  ...Object.fromEntries(Object.entries(e.shot ?? {}).filter(([, v]) => typeof v === 'number')),
+});
+const STATE_NAME = Object.fromEntries(Object.entries(STATE).map(([k, v]) => [v, k]));
 
 export class Runner extends EventTarget {
   constructor(robot) {
@@ -67,6 +76,13 @@ export class Runner extends EventTarget {
       const len = buildCycle(plan).length;
       if (len <= maxBalls(plan)) this.session.seamlessCycles = Math.floor(maxBalls(plan) / len);
     }
+    const p = plan;
+    trace('drill', `start ${kind}: "${p.name ?? ''}"`, {
+      device: p.device, robot: this.robot.model, position: p.position, mode: p.mode, groups: p.groups, minutes: p.minutes,
+      sequence: p.sequence, balls: p.balls.length, varied: drillHasVariation(p), batched: this.session.varied,
+      maxBalls: maxBalls(p), seamlessCycles: this.session.seamlessCycles, deferred,
+    });
+    trace('drill', 'balls', p.balls);
     this.session.tick = setInterval(() => this.#tick(), 250);
     if (!deferred) this.begin();
     this.#emit();
@@ -76,6 +92,7 @@ export class Runner extends EventTarget {
     const s = this.session;
     if (!s?.waiting) return;
     s.waiting = false;
+    trace('drill', 'begin');
     s.resumedAt = Date.now();
     s.timing = timing.newTiming(s.resumedAt);
     if (s.seamlessCycles) this.#sendSeamless();
@@ -89,6 +106,7 @@ export class Runner extends EventTarget {
     if (!s || s.paused || s.waiting) return;
     s.elapsedMs += Date.now() - s.resumedAt;
     s.paused = true;
+    trace('drill', 'pause');
     timing.onPause(s.timing);
     this.robot.send(CMD.pause);
     this.#emit();
@@ -98,6 +116,7 @@ export class Runner extends EventTarget {
     const s = this.session;
     if (!s || !s.paused) return;
     s.paused = false;
+    trace('drill', 'resume');
     s.resumedAt = Date.now();
     this.robot.send(CMD.resume);
     this.#emit();
@@ -105,6 +124,7 @@ export class Runner extends EventTarget {
 
   stop() {
     if (!this.session) return;
+    trace('drill', 'stop pressed');
     if (!this.session.waiting) this.robot.send(CMD.stop);
     this.#finish('stopped');
   }
@@ -119,6 +139,8 @@ export class Runner extends EventTarget {
     const d = this.session.drill;
     const balls = d.balls.map(b => packBall(rollBall(b, Math.random, d.device), b.reps, d.device, d.position));
     this.session.entries = d.balls.map((b, i) => ({ ballIndex: i, shot: rollBall(b, Math.random, d.device), reps: b.reps }));
+    trace('drill', `upload fixed drill: ${balls.length} balls, ${d.mode === 'time' ? `${d.minutes} min` : `${d.groups} combos`}, ${d.sequence}`,
+      this.session.entries.map(entryInfo));
     const packet = d.mode === 'time'
       ? drillPacket(balls, MODE.minutes, d.minutes, d.sequence === 'random')
       : drillPacket(balls, MODE.groups, d.groups, d.sequence === 'random');
@@ -133,6 +155,10 @@ export class Runner extends EventTarget {
     s.batchCycles = batch.cycles;
     s.pending = batch.rest;
     const d = s.drill;
+    const sinceComplete = s.timing.completeAt == null || s.batchNo === 0 ? '' : `, ${Date.now() - s.timing.completeAt} ms after complete`;
+    trace('drill', `batch ${s.batchNo + 1} upload: ${batch.entries.length} balls, ${batch.entries.reduce((a, e) => a + e.reps, 0)} shots, `
+      + `${batch.cycles} whole combos, ${s.pending.length} entries still pending, ${s.cyclesDone} combos done${sinceComplete}`,
+    batch.entries.map(entryInfo));
     this.robot.send(drillPacket(batch.entries.map(e => packBall(e.shot, e.reps, d.device, d.position)), MODE.groups, 1, false));
     timing.onBatchSent(s.timing, Date.now(), s.batchNo++ === 0);
   }
@@ -156,6 +182,8 @@ export class Runner extends EventTarget {
     s.batchShots = shots;
     s.shotsInBatch = 0;
     const balls = entries.map(e => packBall(e.shot, e.reps, d.device, d.position));
+    trace('drill', `seamless batch ${s.batchNo + 1} (${s.batchNo === 0 ? '0x81 endless' : '0x84 swap'}): ${entries.length} balls, `
+      + `${shots} shots, ${s.seamlessCycles} combos, ${s.cyclesDone} combos done`, entries.map(entryInfo));
     const first = s.batchNo++ === 0;
     this.robot.send(first ? drillPacket(balls, MODE.endless, 0, false) : modifyPacket(balls));
     timing.onBatchSent(s.timing, Date.now(), first);
@@ -180,7 +208,18 @@ export class Runner extends EventTarget {
   #onMessage(msg) {
     const s = this.session;
     if (!s) return;
+    const gaps = s.timing.gaps.length;
     if (!s.waiting) timing.onMessage(s.timing, msg);
+    if (msg.type === 'progress') {
+      trace('drill', `shot ${s.shotCount + 1}: ball ${msg.ball}, group ${msg.group}, robot time ${msg.time}s, combos done ${s.cyclesDone}`
+        + (s.paused ? ' (while paused)' : s.waiting ? ' (before begin)' : ''));
+    } else if (msg.type !== 'heartbeat') {
+      trace('drill', `robot ${msg.type}${msg.type === 'status' ? ` ${STATE_NAME[msg.state] ?? msg.state}` : ''}`, msg);
+    }
+    if (s.timing.gaps.length > gaps) {
+      const spacing = timing.summarize(s.timing).spacingMs;
+      trace('drill', `batch gap ${s.timing.gaps.at(-1).gapMs} ms between shots (normal spacing ${spacing ?? '?'} ms)`, s.timing.gaps.at(-1));
+    }
     if (msg.type === 'drillAck' && !msg.ok) {
       this.#finish('rejected');
     } else if (msg.type === 'progress' && s.seamlessCycles) {
@@ -202,6 +241,7 @@ export class Runner extends EventTarget {
     } else if (msg.type === 'status' && msg.state === STATE.complete) {
       if (!s.varied || s.seamlessCycles) return this.#finish('done');
       timing.onComplete(s.timing);
+      trace('drill', `batch complete, ${s.timing.lastShotAt == null ? 'no shot yet' : `${Date.now() - s.timing.lastShotAt} ms after the last shot`}`);
       s.cyclesDone += s.batchCycles;
       const timeUp = s.timed && this.elapsed() >= s.timeTotalMs;
       if (!s.pending.length && (timeUp || s.cyclesDone >= s.cyclesTotal)) return this.#finish('done');
@@ -214,6 +254,7 @@ export class Runner extends EventTarget {
     const s = this.session;
     if (!s) return;
     if (s.timed && s.varied && !s.paused && !s.waiting && this.elapsed() >= s.timeTotalMs) {
+      trace('drill', 'time is up');
       this.robot.send(CMD.stop);
       return this.#finish('done');
     }
@@ -225,6 +266,8 @@ export class Runner extends EventTarget {
     if (!s) return;
     clearInterval(s.tick);
     this.session = null;
+    trace('drill', `finish: ${reason} after ${s.shotCount} shots, ${s.cyclesDone} combos, ${Math.round(this.#elapsedOf(s) / 1000)} s`,
+      timing.summarize(s.timing));
     if (s.timing.log.some(m => m.type === 'progress')) {
       timing.saveTimingSession({
         at: new Date().toISOString(), device: s.drill.device, robot: this.robot.name ?? null,
@@ -234,6 +277,10 @@ export class Runner extends EventTarget {
     }
     this.dispatchEvent(new CustomEvent('finish', { detail: { reason, drill: s.drill, kind: s.kind } }));
     this.#emit();
+  }
+
+  #elapsedOf(s) {
+    return s.waiting ? 0 : s.elapsedMs + (s.paused ? 0 : Date.now() - s.resumedAt);
   }
 
   #emit() {

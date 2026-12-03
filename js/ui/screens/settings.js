@@ -4,6 +4,7 @@ import { $, esc, toast, download, confirmDialog } from '../dom.js';
 import { paramRow } from '../controls.js';
 import { MockRobot } from '../../ble.js';
 import { loadTimingSessions, clearTimingSessions } from '../../core/timing.js';
+import { appVersion } from '../../trace.js';
 
 export function render(view, ctx) {
   ctx.setTitle('Settings');
@@ -23,6 +24,11 @@ export function render(view, ctx) {
       <div><b>Serve lab</b><div class="hint">Test serve bounce detection and the robot's reaction time.</div></div>
       <button class="btn small ghost" id="lab">Open</button>
     </div>
+    <div class="card row-between">
+      <div><b>Troubleshooting traces</b><div class="hint">Dated log files of everything sent to and received from the
+        robot. Download one to report a problem.</div></div>
+      <button class="btn small ghost" id="traces">Open</button>
+    </div>
     <div class="card" id="timing"></div>
     <div class="card">
       <div class="row-between"><b>App version</b><button class="btn small ghost" id="update">Check for updates</button></div>
@@ -32,17 +38,14 @@ export function render(view, ctx) {
       official app's protocol and ball physics. Drills are stored in this browser; use Export to back them up.</div>`;
 
   $('#lab', view).addEventListener('click', () => ctx.go('#/lab'));
+  $('#traces', view).addEventListener('click', () => ctx.go('#/traces'));
   paintVersion();
   $('#update', view).addEventListener('click', checkForUpdate);
 
   // Which cached version is running, plus screen facts for layout problems
   // on phones (installed app vs browser tab, window vs screen size).
   async function paintVersion() {
-    let version = 'not installed for offline use';
-    try {
-      const keys = (await caches.keys()).filter(k => k.startsWith('novaplus-'));
-      if (keys.length) version = keys.sort((a, b) => parseInt(b.split('-v')[1]) - parseInt(a.split('-v')[1]))[0];
-    } catch { /* caches unavailable */ }
+    const version = await appVersion();
     const standalone = matchMedia('(display-mode: standalone)').matches;
     $('#version', view).textContent = `${version} · ${standalone ? 'installed app' : 'browser tab'}`
       + ` · window ${innerWidth}×${innerHeight} · screen ${screen.width}×${screen.height}`;

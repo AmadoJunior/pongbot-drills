@@ -1,4 +1,6 @@
 // Entry point: robot connection, header and hash router.
+import { trace, startTrace, setEnv, appVersion } from './trace.js';
+import { mountTracePanel } from './ui/trace-panel.js';
 import { createRobot, BleRobot, MockRobot } from './ble.js';
 import { Runner } from './runner.js';
 import { STATE } from './core/protocol.js';
@@ -13,6 +15,23 @@ import * as prepScreen from './ui/screens/prep.js';
 import * as servingScreen from './ui/screens/serving.js';
 import * as settingsScreen from './ui/screens/settings.js';
 import * as labScreen from './ui/screens/lab.js';
+import * as tracesScreen from './ui/screens/traces.js';
+
+// Tracing starts before anything else so errors during start-up are caught.
+startTrace('app opened');
+setEnv({
+  url: location.href, userAgent: navigator.userAgent,
+  standalone: matchMedia('(display-mode: standalone)').matches,
+  window: `${innerWidth}x${innerHeight}`, screen: `${screen.width}x${screen.height}`, dpr: devicePixelRatio,
+  online: navigator.onLine, bluetooth: 'bluetooth' in navigator,
+});
+appVersion().then(version => setEnv({ version }));
+addEventListener('error', e => trace('error', `${e.message} at ${e.filename}:${e.lineno}:${e.colno}`, e.error?.stack));
+addEventListener('unhandledrejection', e => trace('error', `unhandled rejection: ${e.reason?.message ?? e.reason}`, e.reason?.stack));
+document.addEventListener('visibilitychange', () => trace('app', `app ${document.visibilityState}`));
+addEventListener('online', () => trace('app', 'online'));
+addEventListener('offline', () => trace('app', 'offline'));
+mountTracePanel();
 
 export const robot = createRobot();
 export const runner = new Runner(robot);
@@ -28,6 +47,7 @@ const routes = [
   [/^#\/serving$/, servingScreen],
   [/^#\/settings$/, settingsScreen],
   [/^#\/lab$/, labScreen],
+  [/^#\/traces$/, tracesScreen],
 ];
 
 let current = null;
@@ -42,6 +62,7 @@ export function back() {
 
 async function render() {
   const hash = location.hash || '#/';
+  trace('nav', `screen ${hash}`);
   for (const [re, screen, names = []] of routes) {
     const m = hash.match(re);
     if (!m) continue;
@@ -142,12 +163,14 @@ if ('serviceWorker' in navigator) {
     document.addEventListener('visibilitychange', () => {
       if (document.visibilityState === 'visible') reg.update().catch(() => {});
     });
-  }).catch(() => {});
+    reg.addEventListener('updatefound', () => trace('app', 'new version found, downloading'));
+  }).catch(e => trace('app', `service worker not registered: ${e?.message ?? e}`));
   // A new version took over: reload to show it, unless that would cut off a
   // drill or a robot connection (then it shows on the next start).
   let reloading = false;
   navigator.serviceWorker.addEventListener('controllerchange', () => {
     if (!hadController || reloading) return;
+    trace('app', 'new version took over');
     if (runner.active || robot.connection !== 'disconnected') {
       toast('App updated. Restart it after this session to see the changes.', 4000);
       return;

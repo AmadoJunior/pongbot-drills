@@ -160,7 +160,9 @@ test('frequency variation is rolled per shot on both robots, within 0-100', () =
     assert.equal(slots, device === 'halo' ? 10 : 20);
     assert.equal(freqs.length, slots, `${device}: one roll per upload slot`);
     assert.deepEqual(new Set(cycle.map(e => e.reps)), new Set([60 / slots]), device);
-    assert.ok(new Set(freqs).size > 5, device);
+    // Three combos' worth, so 10 Halo rolls can't miss by chance.
+    const pooled = [...freqs, ...buildCycle(d).map(e => e.shot.freq), ...buildCycle(d).map(e => e.shot.freq)];
+    assert.ok(new Set(pooled).size > 5, device);
     for (const f of freqs) assert.ok(f >= 85 && f <= 100 && Number.isInteger(f), `${device}: ${f}`);
   }
 });
