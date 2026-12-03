@@ -6,6 +6,7 @@ export const DEVICES = {
   nova: {
     id: 'nova', name: 'Nova S Pro',
     positions: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11], defaultPosition: 10,
+    maxBalls: 20,       // balls in one 0x81 upload
     manualHead: true,   // spin axis set by turning the head by hand: 2 spin directions per drill
     rail: false,
     fields: FIELDS,
@@ -15,6 +16,9 @@ export const DEVICES = {
   halo: {
     id: 'halo', name: 'Halo S Pro',
     positions: [1, 2, 3], defaultPosition: 1,
+    // The MCU has 10 ball slots and its 0x81 handler doesn't check the count:
+    // more balls overrun the slot tables and nothing is served (FINDINGS round 10).
+    maxBalls: 10,
     manualHead: false,  // motorised head roll: any spin direction per ball
     rail: true,
     fields: HALO_FIELDS,

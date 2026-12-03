@@ -4,7 +4,7 @@ import { $, esc, toast, confirmDialog, pressable } from '../dom.js';
 import { drawTopView, drawSideView, traceBall, ballColor, describe, GOOD_LAND_RATE } from '../trajectory.js';
 import { spinLabel, headLabel, positionLabel, ballSummary } from '../labels.js';
 import { MAX_TITLE } from '../../core/drills.js';
-import { MAX_BALLS } from '../../core/scheduler.js';
+import { maxBalls } from '../../core/scheduler.js';
 
 let selectedBall = 0;
 
@@ -82,7 +82,7 @@ export function render(view, ctx) {
       enableDrag(tile, $('.handle', tile), i);
       list.append(tile);
     });
-    if (d.balls.length < MAX_BALLS) {
+    if (d.balls.length < maxBalls(d)) {
       const add = document.createElement('button');
       add.className = 'add-ball';
       add.innerHTML = '<svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg> Add ball';

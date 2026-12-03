@@ -65,10 +65,49 @@ test('Halo: never sends 0x84; batches restart with 0x81 after complete', () => {
   runner.start(variedDrill('halo', 25), 'drill');
   assert.deepEqual(ops(robot), [0x81]);
   assert.equal(robot.sent[0][3], 1, 'groups mode, as before');
-  for (let i = 0; i < 20; i++) robot.shot();
+  // The Halo has 10 ball slots: 2 balls per combo -> 5 combos per batch.
+  assert.equal(ballCount(robot.sent[0], 56), 10);
+  for (let i = 0; i < 10; i++) robot.shot();
   assert.deepEqual(ops(robot), [0x81], 'waits for complete');
   robot.emit({ type: 'status', state: STATE.complete, code: 1 });
   assert.deepEqual(ops(robot), [0x81, 0x81]);
+  assert.equal(ballCount(robot.sent[1], 56), 10);
+  runner.stop();
+});
+
+test('Halo: a timed varied drill uploads at most 10 balls', () => {
+  const robot = new FakeRobot('halo');
+  const d = variedDrill('halo', 1);
+  d.mode = 'time';
+  d.balls[1].reps = 30;
+  const runner = new Runner(robot);
+  runner.start(d, 'drill');
+  assert.equal(ballCount(robot.sent[0], 56), 10);
+  runner.stop();
+});
+
+test('Halo: a fixed drill with more than 10 balls is sent in batches of 10', () => {
+  const robot = new FakeRobot('halo');
+  const d = newDrill(1, 2, 'halo');
+  d.balls = Array.from({ length: 15 }, () => newBall(1, 0, 'halo'));
+  d.groups = 2;
+  const runner = new Runner(robot);
+  runner.start(d, 'drill');
+  assert.equal(ballCount(robot.sent[0], 56), 10);
+  robot.emit({ type: 'status', state: STATE.complete, code: 1 });
+  assert.equal(ballCount(robot.sent[1], 56), 5);
+  runner.stop();
+});
+
+test('Halo: a fixed drill of up to 10 balls is still uploaded once with its combo count', () => {
+  const robot = new FakeRobot('halo');
+  const d = newDrill(1, 2, 'halo');
+  d.balls = Array.from({ length: 3 }, () => newBall(1, 0, 'halo'));
+  d.groups = 7;
+  const runner = new Runner(robot);
+  runner.start(d, 'drill');
+  assert.equal(ballCount(robot.sent[0], 56), 3);
+  assert.deepEqual(robot.sent[0].slice(3, 6), [1, 7, 0], 'groups mode, 7 combos');
   runner.stop();
 });
 

@@ -4,15 +4,17 @@
 // (same as the official app). Drills with variation are split into shots:
 // every repetition of a varied ball becomes its own entry with freshly rolled
 // values, and as many whole cycles as fit are packed into one upload
-// (max 20 balls), so the pause between uploads happens as rarely as possible.
+// (max 20 balls on the Nova, 10 on the Halo), so the pause between uploads happens as rarely as possible.
 //
 // Uploads only ever hold whole cycles, so the pause between uploads falls
 // between two cycles, never in the middle of one. When one cycle would need
-// more than 20 entries, varied balls get fewer separately rolled values
+// more entries than one upload holds, varied balls get fewer separately rolled values
 // (see rollSlots) and some values are served twice or more in a row.
 import { hasVariation, rollBall } from './variation.js';
+import { deviceOf } from './devices.js';
 
-export const MAX_BALLS = 20;
+/** Most balls one upload may hold on the drill's robot. */
+export const maxBalls = drill => deviceOf(drill).maxBalls;
 
 export function drillHasVariation(drill) {
   return drill.balls.some(hasVariation);
@@ -30,17 +32,18 @@ function shuffled(list, rng) {
 /**
  * How many separately rolled entries each ball gets in one cycle: one per
  * repetition for varied balls, one for fixed balls. If that is more than
- * MAX_BALLS, slots are taken one at a time from the varied ball that has the
+ * maxBalls, slots are taken one at a time from the varied ball that has the
  * most, so the cycle fits in one upload. The result depends only on the drill,
  * so every cycle has the same length (Nova 0x84 needs that).
  */
 export function rollSlots(drill) {
   const slots = drill.balls.map(b => (hasVariation(b) ? Math.max(1, b.reps) : 1));
+  const max = maxBalls(drill);
   let total = slots.reduce((a, n) => a + n, 0);
-  while (total > MAX_BALLS) {
+  while (total > max) {
     let j = -1;
     slots.forEach((n, i) => { if (n > 1 && (j < 0 || n > slots[j])) j = i; });
-    if (j < 0) break; // more balls than MAX_BALLS: nextBatch splits the cycle
+    if (j < 0) break; // more balls than max: nextBatch splits the cycle
     slots[j]--;
     total--;
   }
@@ -79,24 +82,25 @@ export function buildCycle(drill, rng = Math.random) {
  * holds the remaining entries of that cycle).
  */
 export function nextBatch(drill, cyclesLeft, rng = Math.random, pending = null) {
+  const max = maxBalls(drill);
   if (pending?.length) {
-    const entries = pending.slice(0, MAX_BALLS);
-    const rest = pending.slice(MAX_BALLS);
+    const entries = pending.slice(0, max);
+    const rest = pending.slice(max);
     return { entries, cycles: rest.length ? 0 : 1, rest };
   }
   const entries = [];
   let cycles = 0;
   while (cycles < cyclesLeft) {
     const cycle = buildCycle(drill, rng);
-    if (entries.length + cycle.length <= MAX_BALLS) {
+    if (entries.length + cycle.length <= max) {
       entries.push(...cycle);
       cycles++;
       continue;
     }
     if (cycles === 0) {
-      // Only reachable with more than MAX_BALLS balls (rollSlots fits any
+      // Only reachable with more than `max` balls (rollSlots fits any
       // smaller cycle), e.g. an imported drill: send it in pieces.
-      return { entries: cycle.slice(0, MAX_BALLS), cycles: 0, rest: cycle.slice(MAX_BALLS) };
+      return { entries: cycle.slice(0, max), cycles: 0, rest: cycle.slice(max) };
     }
     break;
   }

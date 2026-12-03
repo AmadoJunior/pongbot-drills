@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { toRobot, maxSpin, wheelRpm, simulate, ROBOT_POSITIONS, headForType } from '../js/core/physics.js';
 import { rollField, rollBall, hasVariation } from '../js/core/variation.js';
-import { buildCycle, nextBatch, rollSlots, MAX_BALLS } from '../js/core/scheduler.js';
+import { buildCycle, nextBatch, rollSlots, maxBalls } from '../js/core/scheduler.js';
+
+const MAX_BALLS = maxBalls({ device: 'nova' });
 import { drillPacket, packBall, parseNotification, authResponse, MODE } from '../js/core/protocol.js';
 import { importText, newDrill, newBall } from '../js/core/drills.js';
 

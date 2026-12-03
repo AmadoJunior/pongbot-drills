@@ -14,7 +14,7 @@
 // long combo into one batch), so the pause between batches falls between
 // two combos, not in the middle of one.
 import { CMD, MODE, STATE, drillPacket, modifyPacket, packBall } from './core/protocol.js';
-import { drillHasVariation, nextBatch, buildCycle, MAX_BALLS } from './core/scheduler.js';
+import { drillHasVariation, nextBatch, buildCycle, maxBalls } from './core/scheduler.js';
 import { rollBall } from './core/variation.js';
 import { deviceOf } from './core/devices.js';
 import * as timing from './core/timing.js';
@@ -56,14 +56,16 @@ export class Runner extends EventTarget {
       cyclesTotal: timed ? Infinity : plan.groups,
       timeTotalMs: timed ? plan.minutes * 60000 : 0,
       cyclesDone: 0, elapsedMs: 0, resumedAt: Date.now(), paused: false,
-      varied: drillHasVariation(plan), entries: [], batchCycles: 0, pending: [],
+      // A fixed drill with more balls than one upload holds (an imported
+      // Halo drill can have 20) is fed in batches like a varied one.
+      varied: drillHasVariation(plan) || plan.balls.length > maxBalls(plan), entries: [], batchCycles: 0, pending: [],
       shot: null, shotCount: 0, waiting: true, timing: timing.newTiming(), batchNo: 0,
       seamlessCycles: 0, shotsInBatch: 0, batchShots: 0, cycleEnds: [],
     };
     if (this.session.varied && deviceOf(plan).id === 'nova') {
       // Every combo has the same number of entries (shuffling keeps the count).
       const len = buildCycle(plan).length;
-      if (len <= MAX_BALLS) this.session.seamlessCycles = Math.floor(MAX_BALLS / len);
+      if (len <= maxBalls(plan)) this.session.seamlessCycles = Math.floor(maxBalls(plan) / len);
     }
     this.session.tick = setInterval(() => this.#tick(), 250);
     if (!deferred) this.begin();
@@ -115,7 +117,7 @@ export class Runner extends EventTarget {
 
   #sendNative() {
     const d = this.session.drill;
-    const balls = d.balls.slice(0, MAX_BALLS).map(b => packBall(rollBall(b, Math.random, d.device), b.reps, d.device, d.position));
+    const balls = d.balls.map(b => packBall(rollBall(b, Math.random, d.device), b.reps, d.device, d.position));
     this.session.entries = d.balls.map((b, i) => ({ ballIndex: i, shot: rollBall(b, Math.random, d.device), reps: b.reps }));
     const packet = d.mode === 'time'
       ? drillPacket(balls, MODE.minutes, d.minutes, d.sequence === 'random')

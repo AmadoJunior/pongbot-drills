@@ -4,7 +4,7 @@ import { haloToRobot, simulateHalo, HALO_POSITIONS } from '../js/core/halo.js';
 import { crc16Modbus, haloFrame, haloUnframe, packBall, drillPacket, parseNotification, authResponse } from '../js/core/protocol.js';
 import { simulateBall, deviceFromName, maxSpinFor } from '../js/core/devices.js';
 import { newDrill, newBall, importText, angleToRot, ROT_ANGLE } from '../js/core/drills.js';
-import { buildCycle } from '../js/core/scheduler.js';
+import { buildCycle, maxBalls } from '../js/core/scheduler.js';
 import { landsOnTable } from '../js/core/physics.js';
 
 const ball = (o = {}) => ({ ...newBall(1, 0, 'halo'), ...o, vary: { speed: 0, spin: 0, height: 0, drop: 0, rail: 0, ...o.vary } });
@@ -154,9 +154,12 @@ test('frequency variation is rolled per shot on both robots, within 0-100', () =
     d.balls = [{ ...newBall(1, 0, device), reps: 60, freq: 95, vary: { speed: 0, spin: 0, height: 0, drop: 0, rail: 0, freq: 10 } }];
     const cycle = buildCycle(d);
     const freqs = cycle.map(e => e.shot.freq);
-    // 60 repetitions don't fit one upload: 20 rolls, each served 3 times.
-    assert.equal(freqs.length, 20, `${device}: one roll per upload slot`);
-    assert.deepEqual(new Set(cycle.map(e => e.reps)), new Set([3]), device);
+    // 60 repetitions don't fit one upload: one roll per slot (Nova 20 rolls
+    // served 3 times each, Halo 10 rolls served 6 times each).
+    const slots = maxBalls(d);
+    assert.equal(slots, device === 'halo' ? 10 : 20);
+    assert.equal(freqs.length, slots, `${device}: one roll per upload slot`);
+    assert.deepEqual(new Set(cycle.map(e => e.reps)), new Set([60 / slots]), device);
     assert.ok(new Set(freqs).size > 5, device);
     for (const f of freqs) assert.ok(f >= 85 && f <= 100 && Number.isInteger(f), `${device}: ${f}`);
   }
