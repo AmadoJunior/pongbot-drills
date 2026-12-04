@@ -125,6 +125,60 @@ export function haloUnframe(bytes) {
   return framed ? bytes.slice(4, bytes.length - 2) : bytes;
 }
 
+const isHeader = (b, i = 0) => (b[i] === 0x41 && b[i + 1] === 0x14) || (b[i] === 0x45 && b[i + 1] === 0x54);
+const crcOk = f => {
+  const crc = crc16Modbus(f.subarray(2, f.length - 2));
+  return f[f.length - 2] === (crc & 0xff) && f[f.length - 1] === crc >> 8;
+};
+
+/**
+ * Turns Halo notifications into frame payloads. Usually one notification is
+ * one `45 54` frame, but a notification may hold two frames back to back, or
+ * end part-way through a frame whose rest comes in the next notification.
+ * A frame counts only if its CRC checks out. Anything else is passed through
+ * as it is, so it reaches the parser as "unknown" with its bytes.
+ * push() returns { frames: Uint8Array[], note } (note describes anything unusual).
+ */
+export class HaloDeframer {
+  #pending = null;
+  #pendingAt = 0;
+
+  push(bytes, now = Date.now()) {
+    const frames = [], notes = [];
+    let b = bytes;
+    if (this.#pending) {
+      if (!isHeader(b) && now - this.#pendingAt < 1000) {
+        b = Uint8Array.from([...this.#pending, ...b]);
+        notes.push(`joined with the ${this.#pending.length} B held from the previous notification`);
+      } else {
+        frames.push(this.#pending);
+        notes.push('the rest of a split frame never came');
+      }
+      this.#pending = null;
+    }
+    let i = 0;
+    while (i < b.length) {
+      const len = b[i + 2] | (b[i + 3] << 8);
+      if (!isHeader(b, i) || b.length - i < 4 || len < 2) { frames.push(b.slice(i)); break; }
+      const end = i + 4 + len;
+      if (end > b.length) {
+        this.#pending = b.slice(i);
+        this.#pendingAt = now;
+        notes.push(`frame of ${len + 4} B split across notifications, holding ${b.length - i} B`);
+        break;
+      }
+      const f = b.subarray(i, end);
+      if (crcOk(f)) frames.push(f.slice(4, -2));
+      else { frames.push(f.slice()); notes.push('CRC mismatch'); }
+      i = end;
+    }
+    if (frames.length > 1) notes.push(`${frames.length} messages in one notification`);
+    return { frames, note: notes.join('; ') };
+  }
+
+  reset() { this.#pending = null; }
+}
+
 export const HALO_CHUNK = 252;
 
 /** 0x84 replace the balls of the running drill (used by the official Combo Test). */
@@ -155,7 +209,8 @@ export const STATE = { standby1: 2, standby2: 3, active: 4, complete: 5, paused:
 export function parseNotification(bytes) {
   const b = bytes;
   const is = (...p) => p.every((x, i) => b[i] === x);
-  if (is(0, 2, 3, 0) && b.length >= 6) return { type: 'status', state: b[4], code: b[5] };
+  // The code is 16 bits (Halo firmware FUN_400db128: 00 02 03 00 state code u16).
+  if (is(0, 2, 3, 0) && b.length >= 6) return { type: 'status', state: b[4], code: b.length >= 7 ? b[5] | (b[6] << 8) : b[5] };
   if ((is(0, 5, 7, 0) || is(0, 0x0b, 6, 0)) && b.length >= 10) {
     const v = new DataView(b.buffer, b.byteOffset, b.byteLength);
     return { type: 'progress', group: v.getUint16(4, true), time: v.getUint16(6, true), ball: v.getUint16(8, true) };
@@ -168,5 +223,6 @@ export function parseNotification(bytes) {
   if (is(0, 0x83, 0, 0)) return { type: 'heartbeat' };
   if (is(0, 8, 0, 0)) return { type: 'verified', ok: true };
   if (is(1, 8, 0, 0)) return { type: 'verified', ok: false };
-  return { type: 'unknown' };
+  // Keep the bytes: they are the only clue to what the robot sent.
+  return { type: 'unknown', hex: Array.from(b.slice(0, 64), x => x.toString(16).padStart(2, '0')).join(' ') + (b.length > 64 ? ' …' : '') };
 }

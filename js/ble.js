@@ -2,7 +2,7 @@
 // without hardware (open the app with ?mock, or ?mock=halo).
 import {
   SERVICE_ADV, SERVICE, CHAR_WRITE, CHAR_NOTIFY, CMD, STATE, authResponse, parseNotification,
-  haloFrame, haloUnframe, HALO_CHUNK, assertSendable,
+  haloFrame, haloUnframe, HaloDeframer, HALO_CHUNK, assertSendable,
 } from './core/protocol.js';
 import { deviceFromName } from './core/devices.js';
 import { trace, startTrace } from './trace.js';
@@ -41,13 +41,27 @@ class RobotBase extends EventTarget {
     this.dispatchEvent(new CustomEvent('connection', { detail: c }));
   }
 
+  #deframer = new HaloDeframer();
+
   handle(bytes) {
-    const msg = parseNotification(haloUnframe(bytes));
-    // Progress is traced by the runner with its context; heartbeats are noise.
-    if (msg.type !== 'progress' && msg.type !== 'heartbeat') trace('ble', `rx ${msg.type}`, msg);
-    if (msg.type === 'status') this.state = msg.state;
-    this.dispatchEvent(new CustomEvent('message', { detail: msg }));
+    // The Halo can glue two messages into one notification or split one over
+    // two; the Nova sends one bare message per notification.
+    let frames = [bytes];
+    if (this.model === 'halo') {
+      const r = this.#deframer.push(bytes);
+      if (r.note) trace('ble', `rx framing: ${r.note}`);
+      frames = r.frames;
+    }
+    for (const f of frames) {
+      const msg = parseNotification(f);
+      // Progress is traced by the runner with its context; heartbeats are noise.
+      if (msg.type !== 'progress' && msg.type !== 'heartbeat') trace('ble', `rx ${msg.type}`, msg);
+      if (msg.type === 'status') this.state = msg.state;
+      this.dispatchEvent(new CustomEvent('message', { detail: msg }));
+    }
   }
+
+  resetFraming() { this.#deframer.reset(); }
 }
 
 export class BleRobot extends RobotBase {
@@ -208,6 +222,7 @@ export class BleRobot extends RobotBase {
     clearInterval(this.#heartbeat);
     this.#write = null;
     this.#step = 'idle';
+    this.resetFraming();
     this.state = null;
     this.model = null;
     this.setConnection('disconnected');

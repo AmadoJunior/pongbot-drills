@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { haloToRobot, simulateHalo, HALO_POSITIONS } from '../js/core/halo.js';
-import { crc16Modbus, haloFrame, haloUnframe, packBall, drillPacket, parseNotification, authResponse } from '../js/core/protocol.js';
+import { crc16Modbus, haloFrame, haloUnframe, HaloDeframer, packBall, drillPacket, parseNotification, authResponse } from '../js/core/protocol.js';
 import { simulateBall, deviceFromName, maxSpinFor } from '../js/core/devices.js';
 import { newDrill, newBall, importText, angleToRot, ROT_ANGLE } from '../js/core/drills.js';
 import { buildCycle, maxBalls } from '../js/core/scheduler.js';
@@ -51,6 +51,56 @@ test('sign-in challenge from a real Halo parses into serial and code', () => {
 test('unframe leaves a Nova notification alone even if it starts like a header', () => {
   const nova = Uint8Array.from([0x45, 0x54, 0x99, 0, 1, 2, 3]);
   assert.deepEqual([...haloUnframe(nova)], [...nova]);
+});
+
+const robotFrame = payload => { const f = haloFrame(Uint8Array.from(payload)); f[0] = 0x45; f[1] = 0x54; return f; };
+const ACK = [0, 0x81, 3, 0, 3, 0x69], STATUS = [0, 2, 3, 0, 4, 0xe9, 3];
+
+test('deframer: one frame per notification', () => {
+  const d = new HaloDeframer();
+  const r = d.push(robotFrame(STATUS));
+  assert.deepEqual(r.frames.map(f => [...f]), [STATUS]);
+  assert.equal(r.note, '');
+  assert.deepEqual(parseNotification(r.frames[0]), { type: 'status', state: 4, code: 0x3e9 });
+});
+
+test('deframer: two frames glued into one notification', () => {
+  const d = new HaloDeframer();
+  const r = d.push(Uint8Array.from([...robotFrame(ACK), ...robotFrame(STATUS)]));
+  assert.deepEqual(r.frames.map(f => [...f]), [ACK, STATUS]);
+  assert.match(r.note, /2 messages in one notification/);
+  assert.equal(parseNotification(r.frames[0]).type, 'drillAck');
+});
+
+test('deframer: a frame split across two notifications', () => {
+  const d = new HaloDeframer();
+  const f = robotFrame(ACK);
+  const a = d.push(f.slice(0, 5), 1000);
+  assert.deepEqual(a.frames, []);
+  assert.match(a.note, /split/);
+  const b = d.push(f.slice(5), 1050);
+  assert.deepEqual(b.frames.map(x => [...x]), [ACK]);
+});
+
+test('deframer: a split frame whose rest never comes is passed on as unknown', () => {
+  const d = new HaloDeframer();
+  const f = robotFrame(ACK);
+  d.push(f.slice(0, 5), 1000);
+  const r = d.push(robotFrame(STATUS), 1100);
+  assert.equal(r.frames.length, 2);
+  const msg = parseNotification(r.frames[0]);
+  assert.equal(msg.type, 'unknown');
+  assert.equal(msg.hex, '45 54 08 00 00');
+  assert.deepEqual([...r.frames[1]], STATUS);
+});
+
+test('deframer: a bad CRC or a bare message is passed through whole', () => {
+  const d = new HaloDeframer();
+  const bad = robotFrame(STATUS); bad[bad.length - 1] ^= 0xff;
+  const r = d.push(bad);
+  assert.equal(r.frames[0].length, bad.length);
+  assert.match(r.note, /CRC mismatch/);
+  assert.deepEqual([...d.push(Uint8Array.from(ACK)).frames[0]], ACK);
 });
 
 test('Halo ball record is 56 bytes with fields in official order', () => {
