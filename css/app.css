@@ -56,7 +56,7 @@ main { padding: 0 14px calc(env(safe-area-inset-bottom) + var(--trace-h, 0px) + 
 .num { font-family: var(--num); font-weight: 700; }
 
 /* Tabs */
-.tabs { display: flex; gap: 22px; margin: 4px 2px 14px; overflow-x: auto; padding-bottom: 6px; scrollbar-width: none; }
+.tabs { position: relative; display: flex; gap: 22px; margin: 4px 2px 14px; overflow-x: auto; padding-bottom: 6px; scrollbar-width: none; }
 .tabs button { white-space: nowrap; flex: none; }
 .tabs .count { font-size: 11px; font-weight: 600; color: var(--text-3); }
 .tabs button { padding: 4px 0; font-weight: 600; color: var(--text-3); position: relative; }

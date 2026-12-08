@@ -16,6 +16,9 @@ export function render(view, ctx) {
   const selected = new Set();
 
   function paint() {
+    // Repainting rebuilds the list, which would jump to the top (e.g. on
+    // every tap while selecting): keep the scroll position.
+    const y = window.scrollY;
     const device = store.settings.device;
     const dev = DEVICES[device];
     const all = store.drills.filter(d => d.device === device);
@@ -97,7 +100,11 @@ export function render(view, ctx) {
       selected.clear();
       paint();
     }));
-    $('#tabs .on', view)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
+    // Bring the chosen tab into view sideways only (scrollIntoView would also scroll the page).
+    const tabs = $('#tabs', view), on = $('#tabs .on', view);
+    if (on && (on.offsetLeft < tabs.scrollLeft || on.offsetLeft + on.offsetWidth > tabs.scrollLeft + tabs.clientWidth)) {
+      tabs.scrollLeft = on.offsetLeft - 8;
+    }
     $('#add', view)?.addEventListener('click', () => ctx.go('#/new/position'));
     $('#done', view)?.addEventListener('click', () => { selecting = false; selected.clear(); paint(); });
     $('#all', view)?.addEventListener('click', () => {
@@ -117,6 +124,7 @@ export function render(view, ctx) {
       selecting = false; selected.clear(); paint();
     });
     $('#more', view)?.addEventListener('click', moreMenu);
+    window.scrollTo(0, y);
   }
 
   async function moreMenu() {
