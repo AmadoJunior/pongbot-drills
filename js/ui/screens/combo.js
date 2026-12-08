@@ -118,7 +118,8 @@ export function render(view, ctx) {
       const move = ev => {
         const dy = ev.clientY - startY;
         tile.style.transform = `translateY(${dy}px)`;
-        overTrash = d.balls.length > 1 && ev.clientY > window.innerHeight - 110;
+        const zone = trash.getBoundingClientRect(); // above the trace panel when it is shown
+        overTrash = d.balls.length > 1 && ev.clientY > zone.top && ev.clientY < zone.bottom;
         trash.classList.toggle('hot', overTrash);
         const mid = rects[index].top + rects[index].height / 2 + dy;
         target = rects.filter((r, j) => j !== index && r.top + r.height / 2 < mid).length;
