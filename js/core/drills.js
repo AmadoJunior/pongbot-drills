@@ -64,7 +64,7 @@ export function normalizeDrill(d) {
   const balls = (d.balls ?? []).map(b => normalizeBall(b, device));
   const body = d.bodyAngle == null ? NaN : Number(d.bodyAngle);
   return {
-    id: d.id ?? uid(), name: String(d.name ?? '').slice(0, MAX_TITLE), device,
+    id: d.id != null && d.id !== '' ? String(d.id) : uid(), name: String(d.name ?? '').slice(0, MAX_TITLE), device,
     position: dev.positions.includes(Number(d.position)) ? Number(d.position) : dev.defaultPosition,
     bodyAngle: device === 'nova' && Number.isFinite(body) ? body : null,
     head: d.head ?? headForType(balls[0]?.rot ?? 0).key,

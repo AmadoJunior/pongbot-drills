@@ -1,0 +1,14 @@
+rules_version = '2';
+// Paste into Firebase console → Firestore Database → Rules, then Publish.
+// Each signed-in user can only reach their own drills, and an upload older
+// than the cloud copy is refused (newest change wins, see js/cloud.js).
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /users/{uid}/drills/{id} {
+      allow read: if request.auth != null && request.auth.uid == uid;
+      allow create: if request.auth != null && request.auth.uid == uid;
+      allow update: if request.auth != null && request.auth.uid == uid
+        && request.resource.data.updatedAt >= resource.data.updatedAt;
+    }
+  }
+}

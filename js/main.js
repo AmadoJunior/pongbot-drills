@@ -5,6 +5,7 @@ import { createRobot, BleRobot, MockRobot } from './ble.js';
 import { Runner } from './runner.js';
 import { STATE } from './core/protocol.js';
 import { store } from './store.js';
+import { cloud, startCloud } from './cloud.js';
 import { $, toast, confirmDialog } from './ui/dom.js';
 import * as drillsScreen from './ui/screens/drills.js';
 import * as positionScreen from './ui/screens/position.js';
@@ -153,6 +154,11 @@ $('#btn-conn').addEventListener('click', async () => {
 if (robot instanceof MockRobot) document.title += ' (simulator)';
 updateConn();
 render();
+
+// Cloud drill sync (Settings → Cloud sync). A change from another device
+// redraws the drill list; other screens pick it up when next opened.
+startCloud();
+cloud.addEventListener('drills', () => { if ((location.hash || '#/') === '#/') render(); });
 
 // Offline support and "Add to Home screen" (see sw.js).
 if ('serviceWorker' in navigator) {

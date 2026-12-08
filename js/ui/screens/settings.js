@@ -5,6 +5,7 @@ import { paramRow } from '../controls.js';
 import { MockRobot } from '../../ble.js';
 import { loadTimingSessions, clearTimingSessions } from '../../core/timing.js';
 import { appVersion } from '../../trace.js';
+import { cloud, cloudState, prepareCloud, signIn, signOut } from '../../cloud.js';
 
 export function render(view, ctx) {
   ctx.setTitle('Settings');
@@ -14,6 +15,7 @@ export function render(view, ctx) {
       <div class="row-between"><b>Serve Count Down</b><button class="switch ${s.countdown ? 'on' : ''}" id="cd"></button></div>
       <div id="len"></div>
     </div>
+    <div class="card" id="cloud"></div>
     <div class="card">
       <h3>Robot</h3>
       <div class="muted">${ctx.robot instanceof MockRobot
@@ -35,7 +37,39 @@ export function render(view, ctx) {
       <div class="hint" id="version" style="margin-top:6px">…</div>
     </div>
     <div class="card hint">Nova+ is a personal controller for the Pongbot Nova S Pro, based on olanga/nova and the
-      official app's protocol and ball physics. Drills are stored in this browser; use Export to back them up.</div>`;
+      official app's protocol and ball physics. Drills are stored on this device, and in your cloud copy when signed in.</div>`;
+
+  // Cloud sync. Loading Firebase now lets Sign in open Google's window
+  // straight from the tap (a later load would trip the popup blocker).
+  prepareCloud();
+  const paintCloud = () => {
+    const c = cloudState(), el = $('#cloud', view);
+    if (!el) return;
+    const signedIn = !!c.user && c.status !== 'signed-out';
+    const line = {
+      off: 'Loading…', loading: 'Loading…', unavailable: '', 'signed-out': '',
+      syncing: 'Syncing…', offline: "Offline: changes upload when you're back online.",
+      synced: `Up to date${c.lastSync ? ` (${new Date(c.lastSync).toLocaleTimeString()})` : ''}.`, error: '',
+    }[c.status] ?? '';
+    el.innerHTML = `
+      <div class="row-between"><b>Cloud sync</b>
+        ${signedIn ? '<button class="btn small ghost" id="cloud-out">Sign out</button>'
+          : c.status === 'unavailable' ? '<button class="btn small ghost" id="cloud-retry">Retry</button>'
+          : `<button class="btn small" id="cloud-in" ${c.status === 'signed-out' ? '' : 'disabled'}>Sign in with Google</button>`}</div>
+      <div class="hint" style="margin-top:6px">${signedIn
+        ? `Signed in as <b>${esc(c.user.email ?? c.user.name ?? '')}</b>. Your drills are kept in your cloud copy and on every device you sign in on.`
+        : 'Sign in to keep a copy of your drills in the cloud and use and edit them on any device.'}</div>
+      ${line ? `<div class="hint">${esc(line)}</div>` : ''}
+      ${c.error ? `<div class="hint" style="color:var(--danger,#e5484d)">${esc(c.error)}</div>` : ''}`;
+    $('#cloud-in', el)?.addEventListener('click', () => signIn());
+    $('#cloud-retry', el)?.addEventListener('click', () => prepareCloud());
+    $('#cloud-out', el)?.addEventListener('click', async () => {
+      if (!await confirmDialog('Sign out', 'Sign out of cloud sync? Your drills stay on this device.', 'Sign out')) return;
+      signOut();
+    });
+  };
+  cloud.addEventListener('change', paintCloud);
+  paintCloud();
 
   $('#lab', view).addEventListener('click', () => ctx.go('#/lab'));
   $('#traces', view).addEventListener('click', () => ctx.go('#/traces'));
@@ -74,6 +108,7 @@ export function render(view, ctx) {
   });
   paintLen();
   paintTiming();
+  return () => cloud.removeEventListener('change', paintCloud);
 
   function paintTiming() {
     const el = $('#timing', view);
