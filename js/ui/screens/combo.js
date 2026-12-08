@@ -4,6 +4,7 @@ import { $, esc, toast, confirmDialog, pressable } from '../dom.js';
 import { drawTopView, drawSideView, traceBall, ballColor, describe, GOOD_LAND_RATE } from '../trajectory.js';
 import { spinLabel, headLabel, positionLabel, ballSummary } from '../labels.js';
 import { MAX_TITLE } from '../../core/drills.js';
+import { setSelectedPosition } from '../position-tab.js';
 import { maxBalls } from '../../core/scheduler.js';
 
 let selectedBall = 0;
@@ -151,6 +152,7 @@ export function render(view, ctx) {
   $('#save', view).addEventListener('click', () => {
     if (!d.name.trim()) { name.focus(); return toast('To save this drill, please fill in a title'); }
     store.upsert(d);
+    setSelectedPosition(d.device, d.position); // the list opens on the drill's tab
     store.draft = null;
     selectedBall = 0;
     toast('Drill saved');

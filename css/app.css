@@ -56,16 +56,15 @@ main { padding: 0 14px calc(env(safe-area-inset-bottom) + var(--trace-h, 0px) + 
 .num { font-family: var(--num); font-weight: 700; }
 
 /* Tabs */
-.tabs { display: flex; gap: 22px; margin: 4px 2px 14px; }
+.tabs { display: flex; gap: 22px; margin: 4px 2px 14px; overflow-x: auto; padding-bottom: 6px; scrollbar-width: none; }
+.tabs button { white-space: nowrap; flex: none; }
+.tabs .count { font-size: 11px; font-weight: 600; color: var(--text-3); }
 .tabs button { padding: 4px 0; font-weight: 600; color: var(--text-3); position: relative; }
 .tabs button.on { color: var(--text); }
 .tabs button.on::after { content: ''; position: absolute; left: 25%; right: 25%; bottom: -4px; height: 3px; border-radius: 2px; background: var(--primary); }
 
 /* Drill list */
 .drill-item { display: flex; gap: 12px; align-items: center; background: var(--card); border-radius: var(--radius); padding: 12px; margin-bottom: 10px; user-select: none; }
-.pos-group { display: flex; justify-content: space-between; align-items: baseline; margin: 16px 2px 8px; font-size: 14px; }
-.pos-group:first-child { margin-top: 4px; }
-.pos-group span { color: var(--text-2); font-size: 12px; }
 .drill-item canvas { width: 64px; height: 96px; border-radius: 8px; flex: none; }
 .drill-item .info { flex: 1; min-width: 0; }
 .drill-item .name { font-weight: 700; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

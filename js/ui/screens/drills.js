@@ -1,10 +1,12 @@
-// Custom Drills -> Mine: the drill library.
+// Custom Drills: the drill library, one tab per robot position. The robot
+// is moved by hand, so a session uses the drills of one position.
 import { store } from '../../store.js';
 import { $, esc, toast, confirmDialog, menu, pressable, pickFile, download } from '../dom.js';
 import { drawTopView, traceBall, ballColor } from '../trajectory.js';
-import { positionLabel, headLabel } from '../labels.js';
+import { headLabel } from '../labels.js';
 import { segmented } from '../controls.js';
 import { DEVICES } from '../../core/devices.js';
+import { selectedPosition, setSelectedPosition } from '../position-tab.js';
 import { drillHasVariation } from '../../core/scheduler.js';
 import { importText, exportJson, normalizeDrill } from '../../core/drills.js';
 
@@ -15,12 +17,23 @@ export function render(view, ctx) {
 
   function paint() {
     const device = store.settings.device;
-    const drills = store.drills.filter(d => d.device === device);
+    const dev = DEVICES[device];
+    const all = store.drills.filter(d => d.device === device);
+    const pos = selectedPosition(device);
+    const drills = all.filter(d => d.position === pos);
+    // Halo: positions 1-3. Nova (11 positions): the default ones and those in use.
+    const order = [...dev.positions.filter(p => p >= dev.defaultPosition), ...dev.positions.filter(p => p < dev.defaultPosition)];
+    const shown = dev.positions.length <= 4 ? dev.positions
+      : order.filter(p => p >= dev.defaultPosition || p === pos || all.some(d => d.position === p));
+    const tabName = p => (device === 'nova' && p === 10 ? 'Standard' : device === 'nova' && p === 11 ? 'Near-Net' : `Pos ${p}`);
     const allSelected = drills.length > 0 && drills.every(d => selected.has(d.id));
     view.innerHTML = `
       <div class="model-switch" id="model"></div>
       <div class="row-between">
-        <div class="tabs"><button class="on">Mine</button></div>
+        <div class="tabs" id="tabs">${shown.map(p => {
+          const n = all.filter(d => d.position === p).length;
+          return `<button data-p="${p}" class="${p === pos ? 'on' : ''}">${esc(tabName(p))}${n ? ` <span class="count">${n}</span>` : ''}</button>`;
+        }).join('')}</div>
         ${selecting
           ? `<div class="select-bar">
                <span class="hint">${selected.size} selected</span>
@@ -30,7 +43,9 @@ export function render(view, ctx) {
                <svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1"/><circle cx="12" cy="12" r="1"/><circle cx="19" cy="12" r="1"/></svg>
              </button>`}
       </div>
-      ${drills.length ? '' : `<div class="empty">Looks like you haven't created any drills yet, click "Add New" down below and start creating your own drill.<br><br>
+      ${drills.length ? '' : all.length
+        ? `<div class="empty">No drills for ${esc(tabName(pos))} yet. Tap "Add New" to create one for this position.</div>`
+        : `<div class="empty">Looks like you haven't created any drills yet, click "Add New" down below and start creating your own drill.<br><br>
         <span class="hint">Already have drills? Use ··· → Import (official app export, olanga CSV or a backup).</span></div>`}
       <div id="list"></div>
       <div class="bottom-bar">
@@ -41,22 +56,7 @@ export function render(view, ctx) {
           : '<button class="btn" id="add">Add New</button>'}
       </div>`;
     const list = $('#list', view);
-    // Grouped by robot position: moving the robot is done by hand, so a
-    // session uses the drills of one position. Default position first.
-    const dev = DEVICES[device];
-    const order = [dev.defaultPosition, ...dev.positions.filter(p => p !== dev.defaultPosition)];
-    const rank = p => (order.includes(p) ? order.indexOf(p) : order.length);
-    const sorted = [...drills].sort((a, b) => rank(a.position) - rank(b.position));
-    let group = null;
-    for (const d of sorted) {
-      if (d.position !== group) {
-        group = d.position;
-        const n = drills.filter(x => x.position === group).length;
-        const h = document.createElement('div');
-        h.className = 'pos-group';
-        h.innerHTML = `<b>${esc(positionLabel(group, device))}</b><span>${n} drill${n === 1 ? '' : 's'}</span>`;
-        list.append(h);
-      }
+    for (const d of drills) {
       const item = document.createElement('div');
       item.className = 'drill-item';
       const varied = drillHasVariation(d);
@@ -92,6 +92,12 @@ export function render(view, ctx) {
       selecting = false; selected.clear();
       paint();
     }));
+    $('#tabs', view).querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
+      setSelectedPosition(device, Number(b.dataset.p));
+      selected.clear();
+      paint();
+    }));
+    $('#tabs .on', view)?.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     $('#add', view)?.addEventListener('click', () => ctx.go('#/new/position'));
     $('#done', view)?.addEventListener('click', () => { selecting = false; selected.clear(); paint(); });
     $('#all', view)?.addEventListener('click', () => {

@@ -7,6 +7,7 @@ import { landsOnTable, ROBOT_POSITIONS } from '../../core/physics.js';
 import { simulateBall, deviceOf } from '../../core/devices.js';
 import { newDrill } from '../../core/drills.js';
 import { positionLabel } from '../labels.js';
+import { selectedPosition } from '../position-tab.js';
 
 const coverageCache = new Map();
 
@@ -35,7 +36,7 @@ export function render(view, ctx) {
   const draft = editing ? store.draft : null;
   const device = draft?.device ?? store.settings.device;
   const dev = deviceOf(device);
-  const place = { device, position: draft?.position ?? dev.defaultPosition, bodyAngle: draft?.bodyAngle ?? null };
+  const place = { device, position: draft?.position ?? selectedPosition(device), bodyAngle: draft?.bodyAngle ?? null };
   const halo = device === 'halo';
 
   view.innerHTML = `
