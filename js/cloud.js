@@ -63,6 +63,9 @@ export function startCloud() {
   addEventListener('online', () => { if (flagged() && !fb) prepareCloud(); });
 }
 
+/** Firebase handles for other cloud features (cloud-traces.js), or null when signed out. */
+export const cloudContext = () => (fb && uid ? { fb, uid } : null);
+
 function onUser(user) {
   unsubscribe?.();
   unsubscribe = null;
@@ -78,6 +81,7 @@ function onUser(user) {
   try { localStorage.setItem(FLAG, '1'); } catch { /* ignore */ }
   trace('cloud', `signed in (user ${uid.slice(0, 6)}…)`);
   set({ status: 'syncing', user: { email: user.email, name: user.displayName }, error: null });
+  cloud.dispatchEvent(new Event('signed-in'));
   const { F, db } = fb;
   unsubscribe = F.onSnapshot(F.collection(db, 'users', uid, 'drills'), { includeMetadataChanges: true }, snap => {
     remote = snap.docs.map(d => d.data());

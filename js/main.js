@@ -6,6 +6,7 @@ import { Runner } from './runner.js';
 import { STATE } from './core/protocol.js';
 import { store } from './store.js';
 import { cloud, startCloud } from './cloud.js';
+import { startTraceUpload } from './cloud-traces.js';
 import { $, toast, confirmDialog } from './ui/dom.js';
 import * as drillsScreen from './ui/screens/drills.js';
 import * as positionScreen from './ui/screens/position.js';
@@ -158,6 +159,7 @@ render();
 // Cloud drill sync (Settings → Cloud sync). A change from another device
 // redraws the drill list; other screens pick it up when next opened.
 startCloud();
+startTraceUpload();
 cloud.addEventListener('drills', () => { if ((location.hash || '#/') === '#/') render(); });
 
 // Offline support and "Add to Home screen" (see sw.js).

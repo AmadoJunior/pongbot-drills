@@ -212,6 +212,15 @@ export async function traceText(id) {
   ].join('\n');
 }
 
+/** Raw lines of one trace file ({ t, c, m }), for the cloud upload. */
+export async function traceLines(id) {
+  await flush();
+  return queue(() => backend.lines(id));
+}
+
+/** Environment facts (version, device, …) logged at the top of each file. */
+export const getEnv = () => ({ ...env });
+
 export async function deleteTrace(id) {
   await flush();
   // Deleting the file being recorded: the next line starts a new one.

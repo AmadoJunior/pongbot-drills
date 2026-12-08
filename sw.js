@@ -2,7 +2,7 @@
 // load; when the network is slow or missing, the cached copy is used.
 // Every app file is cached at install, so the app opens offline after one
 // visit. tests/pwa.test.mjs checks that APP_FILES lists every app file.
-const CACHE = 'novaplus-v15';
+const CACHE = 'novaplus-v16';
 const NETWORK_TIMEOUT_MS = 3000;
 
 const APP_FILES = [
@@ -12,6 +12,7 @@ const APP_FILES = [
   'css/app.css',
   'js/ble.js',
   'js/cloud-config.js',
+  'js/cloud-traces.js',
   'js/cloud.js',
   'js/main.js',
   'js/runner.js',

@@ -3,6 +3,8 @@
 import { $, esc, toast, download, confirmDialog } from '../dom.js';
 import { listTraces, traceText, traceFileName, deleteTrace, startTrace, trace } from '../../trace.js';
 import { panelShown, setPanelShown } from '../trace-panel.js';
+import { cloudContext } from '../../cloud.js';
+import { listCloudTraces, cloudTraceText, uploadTraces } from '../../cloud-traces.js';
 
 const VIEW_LINES = 200;
 
@@ -19,7 +21,8 @@ export function render(view, ctx) {
       <div class="row-between" style="margin-top:12px"><b>Live trace bar</b><button class="switch ${panelShown() ? 'on' : ''}" id="panel"></button></div>
       <div class="hint">Shows lines at the bottom of the screen as they're recorded. Hiding it doesn't stop recording.</div>
     </div>
-    <div class="card" id="list"><div class="hint">Loading…</div></div>`;
+    <div class="card" id="list"><div class="hint">Loading…</div></div>
+    <div class="card" id="cloud-list"></div>`;
 
   $('#panel', view).addEventListener('click', e => {
     const on = !panelShown();
@@ -102,6 +105,54 @@ export function render(view, ctx) {
     paint();
   }
 
+  // Cloud copies from every signed-in device (cloud-traces.js).
+  const cloudList = $('#cloud-list', view);
+  let cloudFiles = [];
+  async function paintCloud() {
+    if (!cloudContext()) {
+      cloudList.innerHTML = `<h3 style="margin:0">Cloud copies</h3>
+        <div class="hint" style="margin-top:6px">Sign in under Settings → Cloud sync and trace files are uploaded
+        automatically, so a trace from the phone can be downloaded on any device.</div>`;
+      return;
+    }
+    cloudList.innerHTML = '<h3 style="margin:0">Cloud copies</h3><div class="hint" style="margin-top:6px">Loading…</div>';
+    try {
+      cloudFiles = await listCloudTraces() ?? [];
+    } catch (e) {
+      if (!closed) cloudList.innerHTML = `<h3 style="margin:0">Cloud copies</h3><div class="hint" style="margin-top:6px">Could not load: ${esc(e?.code ?? e?.message ?? e)}</div>`;
+      return;
+    }
+    if (closed) return;
+    cloudList.innerHTML = `
+      <div class="row-between"><h3 style="margin:0">Cloud copies</h3>
+        <button class="btn small ghost" data-cloud-all="upload">Upload now</button></div>
+      <div class="hint" style="margin-top:6px">Trace files from all your signed-in devices, uploaded about once a minute
+        and when the app goes to the background. The newest 40 are kept.</div>
+      ${cloudFiles.map(f => `
+        <div class="timing-row row-between" data-cloud-id="${esc(f.id)}">
+          <div><b>${esc(new Date(f.startedAt).toLocaleString())}</b>
+            <div class="hint">${esc(f.device)} · ${esc(f.reason)} · ${f.lines} lines</div></div>
+          <button class="btn small" data-cloud-act="download">Download</button>
+        </div>`).join('') || '<div class="hint" style="margin-top:8px">Nothing uploaded yet.</div>'}`;
+  }
+  cloudList.addEventListener('click', async e => {
+    if (e.target.closest('[data-cloud-all]')) {
+      toast('Uploading…');
+      await uploadTraces();
+      return paintCloud();
+    }
+    const row = e.target.closest('[data-cloud-id]');
+    if (!row || !e.target.closest('[data-cloud-act]')) return;
+    const f = cloudFiles.find(x => x.id === row.dataset.cloudId);
+    if (!f) return;
+    try {
+      download(f.name.replace(/\.txt$/, `-${f.device.replace(/\W+/g, '-')}.txt`), await cloudTraceText(f), 'text/plain');
+    } catch (err) {
+      toast(`Download failed: ${err?.code ?? err?.message ?? err}`);
+    }
+  });
+
   paint();
+  paintCloud();
   return () => { closed = true; };
 }
