@@ -226,3 +226,18 @@ test('frequency variation is rolled per shot on both robots, within 0-100', () =
     for (const f of freqs) assert.ok(f >= 85 && f <= 100 && Number.isInteger(f), `${device}: ${f}`);
   }
 });
+
+test('center head drill points the Halo head straight ahead', async () => {
+  const { centerDrill } = await import('../js/core/drills.js');
+  for (const p of [1, 2, 3]) {
+    const d = centerDrill('halo', p);
+    assert.equal(d.balls.length, 1);
+    assert.equal(d.groups, 1);
+    const r = haloToRobot(d.balls[0], d.position);
+    assert.equal(r.yaw, 0, 'no side aim');
+    assert.ok(r.roll === 0, 'no head roll'); // -0 is fine: the robot reads it as 0
+    assert.ok(Math.abs(r.rail) < 1e-9, 'rail centred');
+    assert.equal(r.reps, 1);
+    assert.ok(landsOnTable(simulateBall(d.balls[0], d)), `position ${p} lands`);
+  }
+});

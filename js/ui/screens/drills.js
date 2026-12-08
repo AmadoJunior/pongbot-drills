@@ -10,7 +10,7 @@ import { segmented } from '../controls.js';
 import { DEVICES } from '../../core/devices.js';
 import { selectedPosition, setSelectedPosition } from '../position-tab.js';
 import { drillHasVariation } from '../../core/scheduler.js';
-import { importText, exportJson, normalizeDrill, MAX_FOLDER } from '../../core/drills.js';
+import { importText, exportJson, normalizeDrill, centerDrill, MAX_FOLDER } from '../../core/drills.js';
 
 // Open folders ("device|position|name"), kept while the app runs so coming
 // back from a drill shows the list as it was.
@@ -56,6 +56,9 @@ export function render(view, ctx) {
                <button class="btn small ghost" id="all">${allSelected ? 'Deselect all' : 'Select all'}</button>
              </div>`
           : `<div class="top-actions">
+               <button class="icon-btn" id="center" aria-label="Center robot head" title="Center robot head">
+                 <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><circle cx="12" cy="12" r="1.5"/><path d="M12 2v4M12 18v4M2 12h4M18 12h4"/></svg>
+               </button>
                <button class="icon-btn" id="settings" aria-label="Settings">
                  <svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.68 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.68a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9a1.65 1.65 0 0 0 1.51 1H21a2 2 0 1 1 0 4h-.09a1.65 1.65 0 0 0-1.51 1z"/></svg>
                </button>
@@ -188,7 +191,22 @@ export function render(view, ctx) {
     });
     $('#more', view)?.addEventListener('click', moreMenu);
     $('#settings', view)?.addEventListener('click', () => ctx.go('#/settings'));
+    $('#center', view)?.addEventListener('click', () => centerHead(device, pos));
     window.scrollTo(0, y);
+  }
+
+  // Shortcut for lining the robot up on a position: serves one ball with the
+  // head pointing straight ahead. Asks once, since it serves a ball.
+  async function centerHead(device, pos) {
+    if (!store.settings.centerOk) {
+      const ok = await confirmDialog('Center robot head',
+        'Points the head straight ahead (no side aim, no spin, rail centred) and serves ONE ball, which should land straight ahead of the robot. Use it to line the robot up on a position. Keep hands clear of the head.',
+        'Center head');
+      if (!ok) return;
+      store.settings.centerOk = true;
+      store.saveSettings();
+    }
+    if (await ctx.start(centerDrill(device, pos), 'center')) ctx.go('#/serving');
   }
 
   // Puts the selected drills in a folder ('' = out of any folder) and opens it.

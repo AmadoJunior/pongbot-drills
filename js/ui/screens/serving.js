@@ -15,15 +15,17 @@ export function render(view, ctx) {
   const s0 = runner.session;
   if (!s0) return ctx.back();
   const drill = s0.drill;
-  const title = { drill: drill.name || 'Drill', ballTest: 'Ball Test', comboTest: 'Combo Test' }[s0.kind];
+  const title = { drill: drill.name || 'Drill', ballTest: 'Ball Test', comboTest: 'Combo Test', center: 'Center head' }[s0.kind];
   ctx.setTitle(title);
   ctx.setBack(true, leave);
 
   view.innerHTML = `
     <div class="serve">
-      ${s0.kind !== 'drill' ? `<div class="card hint">${s0.kind === 'ballTest'
-        ? 'Ball Test In Process: the selected ball is served five times, each shot with its own random roll.'
-        : 'Combo Test In Process: the combo is served twice.'}</div>` : ''}
+      ${s0.kind !== 'drill' ? `<div class="card hint">${{
+        ballTest: 'Ball Test In Process: the selected ball is served five times, each shot with its own random roll.',
+        comboTest: 'Combo Test In Process: the combo is served twice.',
+        center: 'The head points straight ahead (no side aim, no spin, rail centred) and serves one ball, which should land straight ahead of the robot. Move the robot until it does, then tap Center head again to check.',
+      }[s0.kind]}</div>` : ''}
       <div class="ring">
         <svg viewBox="0 0 230 230"><circle class="bg" cx="115" cy="115" r="100"/><circle class="fg" cx="115" cy="115" r="100" stroke-dasharray="${RING}" stroke-dashoffset="${RING}"/></svg>
         <div class="center"><div class="big" id="big">–</div><div class="sub" id="sub"></div></div>
@@ -82,7 +84,7 @@ export function render(view, ctx) {
       frac = runner.elapsed() / s.timeTotalMs;
     } else {
       $('#big', view).textContent = `${Math.min(s.cyclesDone + 1, s.cyclesTotal)}/${s.cyclesTotal}`;
-      $('#sub', view).textContent = s.kind === 'ballTest' ? 'ball test' : 'combo';
+      $('#sub', view).textContent = { ballTest: 'ball test', center: 'centred ball' }[s.kind] ?? 'combo';
       frac = s.cyclesDone / s.cyclesTotal;
     }
     fg.setAttribute('stroke-dashoffset', String(RING * (1 - Math.min(1, frac))));

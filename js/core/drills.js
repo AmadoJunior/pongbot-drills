@@ -38,6 +38,18 @@ export function newDrill(position = 10, head = 2, device = 'nova') {
   };
 }
 
+/**
+ * One-ball drill that points the head dead ahead: no side aim (drop 0), no
+ * spin (head roll 0), rail centred, position default speed and height. For
+ * lining the robot up: the ball lands straight ahead of the robot.
+ */
+export function centerDrill(device = 'nova', position) {
+  const dev = deviceOf(device);
+  const pos = dev.positions.includes(position) ? position : dev.defaultPosition;
+  const ball = { ...newBall(pos, 0, device), drop: 0, spin: 0, rail: 0, angle: 0, rot: 0, reps: 1, freq: 50 };
+  return normalizeDrill({ name: 'Center head', device, position: pos, balls: [ball], mode: 'groups', groups: 1, sequence: 'sequential' });
+}
+
 function normalizeBall(b, device = 'nova') {
   const F = deviceOf(device).fields;
   const num = (v, field, fallback = 0) => {
