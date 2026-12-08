@@ -10,12 +10,17 @@ const L1 = 0.0428, L2 = 0.128;
 const PI = 3.14159265359, DEG = 0.01745329252;
 
 // Robot positions (setRobotPosition): launch base [x, y, z] and the yaw
-// offset added to every ball. 1 = behind the end line, 2/3 = beside the
-// net on the player's left/right, aimed inwards.
+// offset added to every ball. 1 = behind the middle of the end line.
+// 2/3 = behind the end line in line with the middle of the player's
+// left/right half (38 cm off centre), aimed straight, so a straight ball
+// lands in the parallel quadrant. (The official app's 2/3 were beside the
+// table near the net, at x ±0.82107, y -0.6326, aimed inwards ±26°; this app
+// changed them, see re/FINDINGS.md.)
+export const HALO_SIDE_X = 0.38125; // half of half the table width
 export const HALO_POSITIONS = {
   1: { p: [0, -1.7242, 0.1972], yawOffset: 0 },
-  2: { p: [0.82107, -0.6326, 0.1972], yawOffset: 26 },
-  3: { p: [-0.82107, -0.6326, 0.1972], yawOffset: -26 },
+  2: { p: [HALO_SIDE_X, -1.7242, 0.1972], yawOffset: 0 },
+  3: { p: [-HALO_SIDE_X, -1.7242, 0.1972], yawOffset: 0 },
 };
 
 export const HALO_FIELDS = {

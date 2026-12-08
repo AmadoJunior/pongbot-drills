@@ -41,7 +41,22 @@ export function render(view, ctx) {
           : '<button class="btn" id="add">Add New</button>'}
       </div>`;
     const list = $('#list', view);
-    for (const d of drills) {
+    // Grouped by robot position: moving the robot is done by hand, so a
+    // session uses the drills of one position. Default position first.
+    const dev = DEVICES[device];
+    const order = [dev.defaultPosition, ...dev.positions.filter(p => p !== dev.defaultPosition)];
+    const rank = p => (order.includes(p) ? order.indexOf(p) : order.length);
+    const sorted = [...drills].sort((a, b) => rank(a.position) - rank(b.position));
+    let group = null;
+    for (const d of sorted) {
+      if (d.position !== group) {
+        group = d.position;
+        const n = drills.filter(x => x.position === group).length;
+        const h = document.createElement('div');
+        h.className = 'pos-group';
+        h.innerHTML = `<b>${esc(positionLabel(group, device))}</b><span>${n} drill${n === 1 ? '' : 's'}</span>`;
+        list.append(h);
+      }
       const item = document.createElement('div');
       item.className = 'drill-item';
       const varied = drillHasVariation(d);
@@ -51,7 +66,6 @@ export function render(view, ctx) {
           <div class="name">${esc(d.name || 'Untitled drill')}</div>
           <div class="meta">
             <span class="chip">${d.balls.length} ball${d.balls.length === 1 ? '' : 's'}</span>
-            <span class="chip">${esc(positionLabel(d.position, d.device))}</span>
             ${d.device === 'nova' ? `<span class="chip">${esc(headLabel(d.head))}</span>` : ''}
             ${varied ? '<span class="chip accent">± variation</span>' : ''}
           </div>

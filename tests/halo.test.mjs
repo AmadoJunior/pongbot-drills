@@ -110,7 +110,7 @@ test('Halo ball record is 56 bytes with fields in official order', () => {
   const r = haloToRobot(ball({ speed: 5, spin: 5, angle: 0, height: 20, rail: 10, freq: 50 }), 2);
   assert.equal(v.getInt32(0, true), r.up);
   assert.equal(v.getInt32(4, true), r.down);
-  assert.ok(Math.abs(v.getFloat32(16, true) - 26) < 1e-4, 'yaw includes the position 2 offset');
+  assert.ok(Math.abs(v.getFloat32(16, true)) < 1e-4, 'position 2 aims straight (no yaw offset)');
   assert.ok(Math.abs(v.getFloat32(20, true) - 0.5) < 1e-6, 'freq is 0-1');
   assert.equal(v.getUint32(24, true), 3);
   assert.ok(Math.abs(v.getFloat32(28, true) - 0.8) < 1e-6, 'rail +10 = +0.8 m');
@@ -132,6 +132,16 @@ test('Halo head roll comes from the spin angle', () => {
   assert.equal(haloToRobot(ball({ spin: 4, angle: 315 })).roll, -45);
   assert.equal(haloToRobot(ball({ spin: 4, angle: 45 })).roll, -135);
   assert.equal(haloToRobot(ball({ spin: 4, angle: 10 })).roll, 0, 'beyond -157.5° the roll flips back to 0');
+});
+
+test('a straight Halo ball from position 2/3 lands in the parallel quadrant', () => {
+  for (const [p, sign] of [[2, 1], [3, -1]]) {
+    const r = simulateHalo(ball({ drop: 0 }), p);
+    assert.ok(r.landing, `position ${p} lands`);
+    const [x, y] = r.landing;
+    assert.ok(y > 0, `position ${p} lands on the player's side`);
+    assert.ok(sign * x > 0.2 && sign * x < 0.6, `position ${p} lands mid-quadrant (x ${x.toFixed(2)})`);
+  }
 });
 
 test('Halo default balls land from every position', () => {

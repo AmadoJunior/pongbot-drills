@@ -16,6 +16,7 @@ const FLUSH_MS = 1000;
 const RECENT = 400;      // lines kept in memory for the live panel
 
 let current = null;      // { id, startedAt, reason, count }
+let lastId = 0;          // ids only grow, even after the current file is deleted
 let buffer = [];
 let flushTimer = null;
 let chain = Promise.resolve();
@@ -122,7 +123,8 @@ const fmtData = d => {
 export function startTrace(reason) {
   if (current) flush();
   const now = Date.now();
-  current = { id: Math.max(now, (current?.id ?? 0) + 1), startedAt: now, reason, count: 0 };
+  lastId = Math.max(now, lastId + 1);
+  current = { id: lastId, startedAt: now, reason, count: 0 };
   trace('trace', `new trace file: ${reason}`);
   if (Object.keys(env).length) trace('app', 'environment', env);
   flush();

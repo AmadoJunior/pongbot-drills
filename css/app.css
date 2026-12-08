@@ -63,6 +63,9 @@ main { padding: 0 14px calc(env(safe-area-inset-bottom) + var(--trace-h, 0px) + 
 
 /* Drill list */
 .drill-item { display: flex; gap: 12px; align-items: center; background: var(--card); border-radius: var(--radius); padding: 12px; margin-bottom: 10px; user-select: none; }
+.pos-group { display: flex; justify-content: space-between; align-items: baseline; margin: 16px 2px 8px; font-size: 14px; }
+.pos-group:first-child { margin-top: 4px; }
+.pos-group span { color: var(--text-2); font-size: 12px; }
 .drill-item canvas { width: 64px; height: 96px; border-radius: 8px; flex: none; }
 .drill-item .info { flex: 1; min-width: 0; }
 .drill-item .name { font-weight: 700; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }

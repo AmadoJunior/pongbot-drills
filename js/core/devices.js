@@ -23,7 +23,7 @@ export const DEVICES = {
     rail: true,
     fields: HALO_FIELDS,
     variable: ['speed', 'spin', 'height', 'drop', 'rail', 'freq'],
-    defaults: p => (p === 1 ? { height: 20, speed: 4 } : { height: 20, speed: 3 }),
+    defaults: () => ({ height: 20, speed: 4 }), // every position is behind the end line
   },
 };
 
