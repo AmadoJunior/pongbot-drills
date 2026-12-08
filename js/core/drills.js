@@ -11,6 +11,7 @@ import { DEVICES, deviceOf } from './devices.js';
 
 const STORAGE_KEY = 'novaplus.drills.v1';
 export const MAX_TITLE = 35;
+export const MAX_FOLDER = 30;
 
 const uid = () => Date.now().toString(36) + Math.random().toString(36).slice(2, 7);
 
@@ -71,6 +72,7 @@ export function normalizeDrill(d) {
     balls, mode: d.mode === 'time' ? 'time' : 'groups',
     groups: Math.max(1, Number(d.groups) || 10), minutes: Math.max(1, Number(d.minutes) || 5),
     sequence: d.sequence === 'random' ? 'random' : 'sequential',
+    folder: String(d.folder ?? '').trim().slice(0, MAX_FOLDER), // '' = not in a folder (drill list)
     createdAt: d.createdAt ?? Date.now(), updatedAt: d.updatedAt ?? Date.now(),
   };
 }

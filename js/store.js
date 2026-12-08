@@ -27,6 +27,13 @@ export const store = {
     return d;
   },
 
+  /** Changes some fields (e.g. folder) of several drills at once. */
+  update(ids, patch) {
+    const now = Date.now();
+    this.drills = this.drills.map(d => (ids.includes(d.id) ? normalizeDrill({ ...d, ...patch, updatedAt: now }) : d));
+    this._save();
+  },
+
   remove(ids) {
     this.drills = this.drills.filter(d => !ids.includes(d.id));
     const now = Date.now();

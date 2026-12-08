@@ -42,6 +42,25 @@ export function confirmDialog(title, text, ok = 'Confirm', cancel = 'Cancel') {
   });
 }
 
+/** Bottom-sheet text entry. Resolves the trimmed text, or null when cancelled or empty. */
+export function promptDialog(title, value = '', ok = 'OK', { placeholder = '', maxLength = 40 } = {}) {
+  return new Promise(resolve => {
+    let input;
+    const close = openModal(`<h2>${esc(title)}</h2>
+      <input class="title-input prompt-input" maxlength="${maxLength}" placeholder="${esc(placeholder)}" value="${esc(value)}">
+      <div class="row"><button class="btn ghost" data-v="0">Cancel</button><button class="btn" data-v="1">${esc(ok)}</button></div>`,
+    v => resolve(v === '1' && input.value.trim() ? input.value.trim() : null));
+    input = $('#modal-root .modal-back:last-child .prompt-input');
+    input.addEventListener('keydown', e => {
+      if (e.key !== 'Enter') return;
+      const t = input.value.trim();
+      close();
+      resolve(t || null);
+    });
+    setTimeout(() => { input.focus(); input.select(); }, 50);
+  });
+}
+
 /** Bottom-sheet menu. items: [{ value, label }]. Resolves the chosen value or null. */
 export function menu(items) {
   return new Promise(resolve => {

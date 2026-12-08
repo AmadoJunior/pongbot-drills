@@ -63,3 +63,13 @@ test('a merge applied twice changes nothing more', () => {
   assert.equal(second.changed, false);
   assert.deepEqual(second.push, []);
 });
+
+test('a drill keeps its folder through normalizing and the cloud', async () => {
+  const { normalizeDrill, MAX_FOLDER } = await import('../js/core/drills.js');
+  const d = normalizeDrill({ id: 'a', name: 'x', device: 'halo', position: 2, folder: '  Footwork  ', balls: [] });
+  assert.equal(d.folder, 'Footwork');
+  assert.equal(normalizeDrill({ id: 'b', balls: [] }).folder, '', 'no folder by default');
+  assert.equal(normalizeDrill({ id: 'c', folder: 'x'.repeat(99), balls: [] }).folder.length, MAX_FOLDER);
+  const r = mergeDrills([], {}, [toRecord({ ...d, updatedAt: 5 })]);
+  assert.equal(r.drills[0].folder, 'Footwork');
+});

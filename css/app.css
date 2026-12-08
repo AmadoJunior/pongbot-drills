@@ -65,6 +65,19 @@ main { padding: 0 14px calc(env(safe-area-inset-bottom) + var(--trace-h, 0px) + 
 
 /* Drill list */
 .drill-item { display: flex; gap: 12px; align-items: center; background: var(--card); border-radius: var(--radius); padding: 12px; margin-bottom: 10px; user-select: none; }
+.folder { margin-bottom: 10px; }
+.folder-head { display: flex; align-items: center; gap: 8px; background: var(--card); border-radius: var(--radius); padding: 12px; min-height: 52px; user-select: none; cursor: pointer; }
+.folder.open .folder-head { border-radius: var(--radius) var(--radius) 0 0; }
+.folder-head .chev { width: 18px; height: 18px; flex: none; fill: none; stroke: var(--text-2); stroke-width: 2.4; stroke-linecap: round; stroke-linejoin: round; transition: transform .15s; }
+.folder.open .chev { transform: rotate(90deg); }
+.folder-head .folder-icon { width: 20px; height: 20px; flex: none; fill: var(--primary-soft); stroke: var(--primary); stroke-width: 1.8; stroke-linejoin: round; }
+.folder-name { flex: 1; min-width: 0; font-weight: 700; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.folder-head .count { font-size: 12px; font-weight: 600; color: var(--text-3); }
+.folder-head .folder-more { margin: -8px -6px -8px 0; }
+.folder-body { background: var(--card); border-radius: 0 0 var(--radius) var(--radius); padding: 0 8px 2px 16px; border-top: 1px solid var(--line); }
+.folder:not(.open) .folder-body { display: none; }
+.folder-body .drill-item { background: var(--bg); margin: 8px 0; }
+.modal .prompt-input { background: var(--bg); margin-bottom: 16px; }
 .drill-item canvas { width: 64px; height: 96px; border-radius: 8px; flex: none; }
 .drill-item .info { flex: 1; min-width: 0; }
 .drill-item .name { font-weight: 700; font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
