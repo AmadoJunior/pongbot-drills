@@ -5,6 +5,8 @@
 // every repetition of a varied ball becomes its own entry with freshly rolled
 // values, and as many whole cycles as fit are packed into one upload
 // (max 20 balls on the Nova, 10 on the Halo), so the pause between uploads happens as rarely as possible.
+// (The runner asks for one cycle at a time for multiball drills, so their
+// pause comes after every combo; see runner.js.)
 //
 // Uploads only ever hold whole cycles, so the pause between uploads falls
 // between two cycles, never in the middle of one. When one cycle would need

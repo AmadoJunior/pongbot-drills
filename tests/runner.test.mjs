@@ -65,13 +65,23 @@ test('Halo: never sends 0x84; batches restart with 0x81 after complete', () => {
   runner.start(variedDrill('halo', 25), 'drill');
   assert.deepEqual(ops(robot), [0x81]);
   assert.equal(robot.sent[0][3], 1, 'groups mode, as before');
-  // The Halo has 10 ball slots: 2 balls per combo -> 5 combos per batch.
-  assert.equal(ballCount(robot.sent[0], 56), 10);
-  for (let i = 0; i < 10; i++) robot.shot();
+  // Multiball: one combo per batch, so the restart pause comes after every combo.
+  assert.equal(ballCount(robot.sent[0], 56), 2);
+  for (let i = 0; i < 2; i++) robot.shot();
   assert.deepEqual(ops(robot), [0x81], 'waits for complete');
   robot.emit({ type: 'status', state: STATE.complete, code: 1 });
   assert.deepEqual(ops(robot), [0x81, 0x81]);
-  assert.equal(ballCount(robot.sent[1], 56), 10);
+  assert.equal(ballCount(robot.sent[1], 56), 2);
+  runner.stop();
+});
+
+test('Halo: a single-ball varied drill still packs 10 shots per batch', () => {
+  const robot = new FakeRobot('halo');
+  const d = variedDrill('halo', 25);
+  d.balls = [d.balls[1]];
+  const runner = new Runner(robot);
+  runner.start(d, 'drill');
+  assert.equal(ballCount(robot.sent[0], 56), 10);
   runner.stop();
 });
 
