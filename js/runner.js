@@ -12,11 +12,8 @@
 //   start the next batch with a new 0x81.
 // Either way a batch holds only whole combos (scheduler.rollSlots squeezes a
 // long combo into one batch), so the pause between batches falls between
-// two combos, not in the middle of one. With a restart, a multiball drill
-// sends ONE combo per batch: the restart pause (~0.3 s longer than the
-// normal spacing) then comes after every combo, a steady rhythm, instead of
-// after every few combos. Single-ball drills still pack up to maxBalls.
-const perBatch = drill => (drill.balls.length > 1 ? 1 : Infinity);
+// two combos, not in the middle of one, and holds as many whole combos as
+// fit (Halo: 10 slots, so a 4-ball combo goes 2 at a time = 8 balls).
 import { CMD, MODE, STATE, drillPacket, modifyPacket, packBall } from './core/protocol.js';
 import { drillHasVariation, nextBatch, buildCycle, maxBalls } from './core/scheduler.js';
 import { rollBall } from './core/variation.js';
@@ -153,7 +150,7 @@ export class Runner extends EventTarget {
 
   #sendBatch() {
     const s = this.session;
-    const left = Math.min(s.cyclesTotal - s.cyclesDone, perBatch(s.drill));
+    const left = s.cyclesTotal - s.cyclesDone;
     const batch = nextBatch(s.drill, left, Math.random, s.pending);
     s.entries = batch.entries;
     s.batchCycles = batch.cycles;
