@@ -4,6 +4,11 @@
 // A deleted drill leaves a tombstone ({ id, updatedAt, deleted: true }), both
 // in the cloud and on the device, so a delete on one device is not undone by
 // another device that still has the drill.
+//
+// On a tie (same updatedAt) the cloud copy wins when the content differs: a
+// device running an older app version drops fields it doesn't know (e.g.
+// the folder) when it stores a drill from the cloud, and without this it
+// would keep its stripped copy after updating, since the times match.
 
 /** Cloud record for a drill or a tombstone. */
 export function toRecord(drill) {
@@ -17,6 +22,7 @@ export const tombstone = (id, updatedAt) => ({ id, updatedAt, deleted: true });
  * to upload, and whether anything local changed.
  */
 export function mergeDrills(local, deleted, remote, parse = JSON.parse) {
+  const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
   const remoteById = new Map(remote.map(r => [r.id, r]));
   const drills = [];
   const seen = new Set();
@@ -45,7 +51,9 @@ export function mergeDrills(local, deleted, remote, parse = JSON.parse) {
       if (got) drills.push(got);
       changed = true;
     } else {
-      drills.push(d);
+      // Same time: keep this copy unless the cloud's differs (see above).
+      const got = r.deleted ? null : apply(r);
+      if (got && !same(got, d)) { drills.push(got); changed = true; } else drills.push(d);
     }
   }
 

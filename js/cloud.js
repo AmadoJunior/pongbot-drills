@@ -11,6 +11,7 @@
 // every start), so the app doesn't depend on it.
 import { FIREBASE_CONFIG, FIREBASE_SDK } from './cloud-config.js';
 import { mergeDrills } from './core/sync.js';
+import { normalizeDrill } from './core/drills.js';
 import { store } from './store.js';
 import { trace } from './trace.js';
 
@@ -103,7 +104,9 @@ function onUser(user) {
 
 function sync(why) {
   if (!fb || !uid || !serverSeen) return;
-  const r = mergeDrills(store.drills, store.deleted, remote);
+  // Cloud drills are normalized like the ones on the device, so a tie only
+  // counts as different when the drill really is.
+  const r = mergeDrills(store.drills, store.deleted, remote, s => normalizeDrill(JSON.parse(s)));
   if (r.changed) {
     store.replaceAll(r.drills, r.deleted);
     trace('cloud', `library updated from the cloud (${why})`);

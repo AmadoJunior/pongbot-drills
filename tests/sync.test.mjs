@@ -73,3 +73,20 @@ test('a drill keeps its folder through normalizing and the cloud', async () => {
   const r = mergeDrills([], {}, [toRecord({ ...d, updatedAt: 5 })]);
   assert.equal(r.drills[0].folder, 'Footwork');
 });
+
+test('on a tie the cloud copy wins if it differs (stripped by an older app version)', async () => {
+  const { normalizeDrill } = await import('../js/core/drills.js');
+  const parse = s => normalizeDrill(JSON.parse(s));
+  const full = normalizeDrill({ id: 'a', name: 'x', device: 'halo', position: 2, folder: 'Footwork', balls: [], updatedAt: 7 });
+  const stripped = normalizeDrill({ ...full, folder: undefined });
+  const r = mergeDrills([stripped], {}, [toRecord(full)], parse);
+  assert.equal(r.drills[0].folder, 'Footwork');
+  assert.ok(r.changed);
+  assert.equal(r.push.length, 0, 'nothing uploaded on a tie');
+  // Identical copies stay put, so a snapshot doesn't redraw for nothing.
+  const again = mergeDrills(r.drills, {}, [toRecord(full)], parse);
+  assert.equal(again.changed, false);
+  // An older app's record (no folder field) equals a drill without a folder.
+  const old = { ...toRecord(stripped), data: JSON.stringify((({ folder, ...rest }) => rest)(stripped)) };
+  assert.equal(mergeDrills([stripped], {}, [old], parse).changed, false);
+});
