@@ -43,6 +43,15 @@ export function confirmDialog(title, text, ok = 'Confirm', cancel = 'Cancel') {
 }
 
 /** Bottom-sheet text entry. Resolves the trimmed text, or null when cancelled or empty. */
+/** Message with a single OK button; resolves when closed. */
+export function infoDialog(title, text, ok = 'OK') {
+  return new Promise(resolve => {
+    openModal(`<h2>${esc(title)}</h2>${text ? `<p>${esc(text)}</p>` : ''}
+      <div class="row"><button class="btn" data-v="1">${esc(ok)}</button></div>`,
+    () => { trace('ui', `dialog "${title}" closed`); resolve(); });
+  });
+}
+
 export function promptDialog(title, value = '', ok = 'OK', { placeholder = '', maxLength = 40 } = {}) {
   return new Promise(resolve => {
     let input;

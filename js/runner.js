@@ -14,7 +14,7 @@
 // long combo into one batch), so the pause between batches falls between
 // two combos, not in the middle of one, and holds as many whole combos as
 // fit (Halo: 10 slots, so a 4-ball combo goes 2 at a time = 8 balls).
-import { CMD, MODE, STATE, drillPacket, modifyPacket, packBall } from './core/protocol.js';
+import { CMD, MODE, STATE, FAULTS, drillPacket, modifyPacket, packBall } from './core/protocol.js';
 import { drillHasVariation, nextBatch, buildCycle, maxBalls } from './core/scheduler.js';
 import { rollBall } from './core/variation.js';
 import { deviceOf } from './core/devices.js';
@@ -161,7 +161,14 @@ export class Runner extends EventTarget {
       + `${batch.cycles} whole combos, ${s.pending.length} entries still pending, ${s.cyclesDone} combos done${sinceComplete}`,
     batch.entries.map(entryInfo));
     this.robot.send(drillPacket(batch.entries.map(e => packBall(e.shot, e.reps, d.device, d.position)), MODE.groups, 1, false));
-    timing.onBatchSent(s.timing, Date.now(), s.batchNo++ === 0);
+    const first = s.batchNo++ === 0;
+    timing.onBatchSent(s.timing, Date.now(), first);
+    if (!first) this.#batchEvent(false);
+  }
+
+  // Every batch after the first (the app beeps, so the pause is expected).
+  #batchEvent(seamless) {
+    this.dispatchEvent(new CustomEvent('batch', { detail: { batchNo: this.session.batchNo, seamless } }));
   }
 
   // Next batch of whole combos: started with 0x81 (endless) the first time,
@@ -188,6 +195,7 @@ export class Runner extends EventTarget {
     const first = s.batchNo++ === 0;
     this.robot.send(first ? drillPacket(balls, MODE.endless, 0, false) : modifyPacket(balls));
     timing.onBatchSent(s.timing, Date.now(), first);
+    if (!first) this.#batchEvent(true);
   }
 
   #onSeamlessShot() {
@@ -221,7 +229,14 @@ export class Runner extends EventTarget {
       const spacing = timing.summarize(s.timing).spacingMs;
       trace('drill', `batch gap ${s.timing.gaps.at(-1).gapMs} ms between shots (normal spacing ${spacing ?? '?'} ms)`, s.timing.gaps.at(-1));
     }
-    if (msg.type === 'drillAck' && !msg.ok) {
+    const fault = msg.type === 'status' ? FAULTS[msg.code] : null;
+    if (fault) {
+      // Out of balls or jammed: stop instead of feeding the next batch
+      // (the robot would otherwise keep trying), as the official app does.
+      trace('drill', `robot fault ${msg.code} (${fault}): stopping`);
+      this.robot.send(CMD.stop);
+      this.#finish(fault, { code: msg.code });
+    } else if (msg.type === 'drillAck' && !msg.ok) {
       this.#finish('rejected');
     } else if (msg.type === 'progress' && s.seamlessCycles) {
       const entry = s.entries[msg.ball - 1];
@@ -262,7 +277,7 @@ export class Runner extends EventTarget {
     this.dispatchEvent(new CustomEvent('tick'));
   }
 
-  #finish(reason) {
+  #finish(reason, extra = {}) {
     const s = this.session;
     if (!s) return;
     clearInterval(s.tick);
@@ -276,7 +291,7 @@ export class Runner extends EventTarget {
         summary: timing.summarize(s.timing), gaps: s.timing.gaps, log: s.timing.log,
       });
     }
-    this.dispatchEvent(new CustomEvent('finish', { detail: { reason, drill: s.drill, kind: s.kind } }));
+    this.dispatchEvent(new CustomEvent('finish', { detail: { reason, drill: s.drill, kind: s.kind, ...extra } }));
     this.#emit();
   }
 

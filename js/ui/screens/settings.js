@@ -5,6 +5,7 @@ import { paramRow } from '../controls.js';
 import { MockRobot } from '../../ble.js';
 import { loadTimingSessions, clearTimingSessions } from '../../core/timing.js';
 import { appVersion } from '../../trace.js';
+import { beep } from '../../audio/beep.js';
 import { cloud, cloudState, prepareCloud, signIn, signOut } from '../../cloud.js';
 
 export function render(view, ctx) {
@@ -14,6 +15,11 @@ export function render(view, ctx) {
     <div class="card">
       <div class="row-between"><b>Serve Count Down</b><button class="switch ${s.countdown ? 'on' : ''}" id="cd"></button></div>
       <div id="len"></div>
+    </div>
+    <div class="card">
+      <div class="row-between"><b>Beep on new batch</b><button class="switch ${s.batchBeep ? 'on' : ''}" id="bb"></button></div>
+      <div class="hint">Drills with ± ranges are sent in batches. A double beep marks each new batch, so you know
+        a short pause is coming (on the Halo the robot restarts between batches).</div>
     </div>
     <div class="card" id="cloud"></div>
     <div class="card">
@@ -107,6 +113,12 @@ export function render(view, ctx) {
     paintLen();
   });
   paintLen();
+  $('#bb', view).addEventListener('click', e => {
+    s.batchBeep = !s.batchBeep;
+    e.currentTarget.classList.toggle('on', s.batchBeep);
+    store.saveSettings();
+    if (s.batchBeep) beep();
+  });
   paintTiming();
   return () => cloud.removeEventListener('change', paintCloud);
 

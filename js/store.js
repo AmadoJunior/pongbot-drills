@@ -11,7 +11,7 @@ export const store = {
   deleted: loadDeleted(),
   draft: null,       // drill being edited (deep copy until saved)
   draftDirty: false,
-  settings: { countdown: true, countdownSecs: 3, device: 'nova', ...JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}') },
+  settings: { countdown: true, countdownSecs: 3, batchBeep: true, device: 'nova', ...JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}') },
   onChange: null,    // set by cloud.js: called after every change made on this device
 
   get(id) {

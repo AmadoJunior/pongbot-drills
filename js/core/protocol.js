@@ -205,6 +205,19 @@ export function modifyPacket(balls) {
 
 export const STATE = { standby1: 2, standby2: 3, active: 4, complete: 5, paused: 6 };
 
+/**
+ * Robot faults carried in the status code (00 02 03 00 <level> <code u16>).
+ * From the official Halo screen (me_halo_home.dart, InitAsync): 3000 opens
+ * "You might need to add more balls", 4002/4004 the jammed-ball dialog
+ * ("check if the export portal has jammed balls"), 4006-4012 the start-up
+ * error dialog. The official app only checks these on the Halo.
+ */
+export const FAULTS = {
+  3000: 'noBalls',
+  4002: 'jammed', 4004: 'jammed',
+  4006: 'robotError', 4008: 'robotError', 4010: 'robotError', 4012: 'robotError',
+};
+
 /** Decode a (Halo-unframed) notification into { type, ... }. Progress uses 00 05 07 00 on the Nova, 00 0B 06 00 on the Halo. */
 export function parseNotification(bytes) {
   const b = bytes;

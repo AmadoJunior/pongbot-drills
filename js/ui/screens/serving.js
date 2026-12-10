@@ -1,6 +1,6 @@
 // Drill in process: countdown, progress ring, live shot preview, pause/stop.
 import { store } from '../../store.js';
-import { $, esc, fmt, confirmDialog, toast } from '../dom.js';
+import { $, esc, fmt, confirmDialog, infoDialog, toast } from '../dom.js';
 import { drawTopView, traceBall, ballColor } from '../trajectory.js';
 import { summarize } from '../../core/timing.js';
 
@@ -110,8 +110,15 @@ export function render(view, ctx) {
   }
 
   const onUpdate = () => paint();
-  const onFinish = e => {
-    const { reason } = e.detail;
+  const onFinish = async e => {
+    const { reason, code } = e.detail;
+    // Robot faults (same wording as the official app); the drill is stopped.
+    const fault = {
+      noBalls: ['Out of balls', 'The robot stopped the drill. You might need to add more balls. If this keeps happening, check for jammed balls and remove them.'],
+      jammed: ['Ball jammed', 'Check if the export portal has jammed balls. If so, remove the jammed ball and restart the robot.'],
+      robotError: ['Robot error', `The robot reported a start-up error (code ${code}). Restart the robot.`],
+    }[reason];
+    if (fault) await infoDialog(...fault);
     if (reason === 'rejected') toast('The robot rejected the drill');
     if (reason === 'disconnected') toast('Robot disconnected');
     if (reason === 'done') toast(`${title} finished`);

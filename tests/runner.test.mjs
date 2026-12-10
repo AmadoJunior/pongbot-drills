@@ -136,3 +136,66 @@ test('0x84 is refused for the Halo and OTA commands for both robots', () => {
   assert.doesNotThrow(() => assertSendable('nova', [0x84, 1, 0]));
   for (const m of ['nova', 'halo']) assert.throws(() => assertSendable(m, [0xc2]), /OTA/);
 });
+
+test('out of balls (status code 3000) stops the drill instead of sending the next batch', () => {
+  const robot = new FakeRobot('halo');
+  const runner = new Runner(robot);
+  let finished = null;
+  runner.addEventListener('finish', e => { finished = e.detail; });
+  runner.start(variedDrill('halo', 25), 'drill');
+  for (let i = 0; i < 4; i++) robot.shot();
+  // Status bytes 00 02 03 00 <level> b8 0b: the robot may also say "complete".
+  robot.emit({ type: 'status', state: STATE.complete, code: 3000 });
+  assert.deepEqual(ops(robot), [0x81, 0x80], 'stop, no new batch');
+  assert.deepEqual(robot.sent.at(-1), [0x80, 1, 0, 1]);
+  assert.equal(finished.reason, 'noBalls');
+  assert.equal(finished.code, 3000);
+  assert.equal(runner.session, null);
+});
+
+test('a jammed ball (code 4002) stops a Nova drill too; ordinary codes do not', () => {
+  const robot = new FakeRobot('nova');
+  const runner = new Runner(robot);
+  let reason = null;
+  runner.addEventListener('finish', e => { reason = e.detail.reason; });
+  runner.start(variedDrill('nova', 25), 'drill');
+  robot.emit({ type: 'status', state: STATE.active, code: 1 });
+  assert.ok(runner.session, 'code 1 is a normal status');
+  robot.emit({ type: 'status', state: STATE.active, code: 4002 });
+  assert.equal(reason, 'jammed');
+  assert.deepEqual(ops(robot), [0x81, 0x80]);
+});
+
+test('a batch event fires for every batch after the first (Halo restart and Nova 0x84 swap)', () => {
+  const halo = new FakeRobot('halo');
+  const hr = new Runner(halo);
+  const haloBatches = [];
+  hr.addEventListener('batch', e => haloBatches.push(e.detail));
+  hr.start(variedDrill('halo', 25), 'drill');
+  assert.equal(haloBatches.length, 0, 'not for the first upload');
+  for (let i = 0; i < 10; i++) halo.shot();
+  halo.emit({ type: 'status', state: STATE.complete, code: 1 });
+  assert.deepEqual(haloBatches, [{ batchNo: 2, seamless: false }]);
+  hr.stop();
+
+  const nova = new FakeRobot('nova');
+  const nr = new Runner(nova);
+  const novaBatches = [];
+  nr.addEventListener('batch', e => novaBatches.push(e.detail));
+  nr.start(variedDrill('nova', 25), 'drill');
+  for (let i = 0; i < 20; i++) nova.shot();
+  assert.deepEqual(novaBatches, [{ batchNo: 2, seamless: true }]);
+  nr.stop();
+});
+
+test('a fixed drill fires no batch events', () => {
+  const robot = new FakeRobot('halo');
+  const runner = new Runner(robot);
+  let n = 0;
+  runner.addEventListener('batch', () => n++);
+  const d = variedDrill('halo', 3);
+  d.balls = [newBall(10, 0, 'halo')];
+  runner.start(d, 'drill');
+  robot.emit({ type: 'status', state: STATE.complete, code: 1 });
+  assert.equal(n, 0);
+});

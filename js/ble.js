@@ -8,6 +8,9 @@ import { deviceFromName } from './core/devices.js';
 import { trace, startTrace } from './trace.js';
 
 const HEARTBEAT_MS = 10000;
+// The robot used last, so a page refresh can reconnect without the picker.
+const LAST_KEY = 'novaplus.lastRobot.v1';
+const loadLast = () => { try { return JSON.parse(localStorage.getItem(LAST_KEY)); } catch { return null; } };
 
 const hex = b => Array.from(b, x => x.toString(16).padStart(2, '0')).join(' ');
 const OPS = {
@@ -77,39 +80,99 @@ export class BleRobot extends RobotBase {
     return 'bluetooth' in navigator;
   }
 
+  /**
+   * Can reopen a robot picked before without the chooser (and without a
+   * tap): needs navigator.bluetooth.getDevices(). Chrome has it behind
+   * chrome://flags/#enable-web-bluetooth-new-permissions-backend on some
+   * versions.
+   */
+  static get canReconnect() {
+    return typeof navigator.bluetooth?.getDevices === 'function';
+  }
+
+  /** The robot remembered for reconnecting, or null. */
+  static get remembered() {
+    return loadLast();
+  }
+
   async connect() {
     startTrace('connect');
     this.setConnection('connecting');
     try {
-      this.#device = await navigator.bluetooth.requestDevice({
+      const device = await navigator.bluetooth.requestDevice({
         filters: [{ services: [SERVICE_ADV] }, { namePrefix: 'NOVA' }, { namePrefix: 'HALO' }],
         optionalServices: [SERVICE],
       });
-      this.name = this.#device.name ?? 'Nova S Pro';
-      this.model = deviceFromName(this.name);
-      this.#trace('chosen', this.name, '->', this.model);
-      this.#device.addEventListener('gattserverdisconnected', () => this.#onDisconnect());
-      const server = await this.#connectGatt();
-      const service = await server.getPrimaryService(SERVICE);
-      for (const c of await service.getCharacteristics()) {
-        if (c.uuid === CHAR_NOTIFY) {
-          await c.startNotifications();
-          this.#trace('notifications on', CHAR_NOTIFY);
-          c.addEventListener('characteristicvaluechanged', e => this.#onNotify(e.target.value));
-        }
-        if (c.uuid === CHAR_WRITE) this.#write = c;
-      }
-      if (!this.#write) throw new Error('write characteristic not found');
-      this.#step = 'access';
-      this.#trace('-> access: sending accessInfo (0x07)');
-      await this.send(CMD.accessInfo);
-      this.#trace('accessInfo written, awaiting challenge');
+      await this.#open(device);
     } catch (e) {
-      this.#trace('connect() threw', e?.message ?? e);
-      if (this.#linked) this.#device?.gatt?.disconnect();
-      this.setConnection('disconnected');
+      this.#failed(e);
       throw e;
     }
+  }
+
+  /**
+   * Reconnects to the last robot without the chooser (after a page refresh).
+   * Resolves false, quietly, if that isn't possible.
+   */
+  async reconnect() {
+    const last = loadLast();
+    if (!last || !BleRobot.canReconnect || this.connection !== 'disconnected') return false;
+    startTrace('reconnect');
+    let device;
+    try {
+      device = (await navigator.bluetooth.getDevices()).find(d => d.id === last.id);
+    } catch (e) {
+      this.#trace('getDevices() threw', e?.message ?? e);
+      return false;
+    }
+    if (!device) {
+      this.#trace(`${last.name} is no longer permitted; use Connect to pick it again`);
+      localStorage.removeItem(LAST_KEY);
+      return false;
+    }
+    this.#trace('reconnecting to', last.name);
+    this.setConnection('connecting');
+    try {
+      await this.#open(device, 15000);
+      return true;
+    } catch (e) {
+      this.#failed(e);
+      return false;
+    }
+  }
+
+  #failed(e) {
+    this.#trace('connect() threw', e?.message ?? e);
+    if (this.#linked) this.#device?.gatt?.disconnect();
+    this.setConnection('disconnected');
+  }
+
+  #listening = new WeakSet();
+
+  async #open(device, budgetMs) {
+    this.#device = device;
+    this.name = this.#device.name ?? 'Nova S Pro';
+    this.model = deviceFromName(this.name);
+    this.#trace('chosen', this.name, '->', this.model);
+    if (!this.#listening.has(device)) {
+      this.#listening.add(device);
+      device.addEventListener('gattserverdisconnected', () => { if (device === this.#device) this.#onDisconnect(); });
+    }
+    const server = await this.#connectGatt(budgetMs);
+    const service = await server.getPrimaryService(SERVICE);
+    for (const c of await service.getCharacteristics()) {
+      if (c.uuid === CHAR_NOTIFY) {
+        await c.startNotifications();
+        this.#trace('notifications on', CHAR_NOTIFY);
+        c.addEventListener('characteristicvaluechanged', e => this.#onNotify(e.target.value));
+      }
+      if (c.uuid === CHAR_WRITE) this.#write = c;
+    }
+    if (!this.#write) throw new Error('write characteristic not found');
+    this.#step = 'access';
+    this.#trace('-> access: sending accessInfo (0x07)');
+    await this.send(CMD.accessInfo);
+    this.#trace('accessInfo written, awaiting challenge');
   }
 
   // Android often fails a GATT connect to an ESP32 peripheral within half a
@@ -137,7 +200,9 @@ export class BleRobot extends RobotBase {
     }
   }
 
+  /** Disconnects on purpose: a refresh then no longer reconnects by itself. */
   disconnect() {
+    localStorage.removeItem(LAST_KEY);
     this.#device?.gatt?.disconnect();
   }
 
@@ -207,6 +272,7 @@ export class BleRobot extends RobotBase {
         this.#step = 'ready';
         this.send(CMD.wake);
         this.#heartbeat = setInterval(() => this.send(CMD.heartbeat), HEARTBEAT_MS);
+        try { localStorage.setItem(LAST_KEY, JSON.stringify({ id: this.#device.id, name: this.name })); } catch { /* ignore */ }
         this.setConnection('ready');
         return;
     }

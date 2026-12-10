@@ -8,6 +8,7 @@ import { store } from './store.js';
 import { cloud, startCloud } from './cloud.js';
 import { startTraceUpload } from './cloud-traces.js';
 import { $, toast, confirmDialog } from './ui/dom.js';
+import { beep, unlockAudio } from './audio/beep.js';
 import * as drillsScreen from './ui/screens/drills.js';
 import * as positionScreen from './ui/screens/position.js';
 import * as headScreen from './ui/screens/head.js';
@@ -26,6 +27,7 @@ setEnv({
   standalone: matchMedia('(display-mode: standalone)').matches,
   window: `${innerWidth}x${innerHeight}`, screen: `${screen.width}x${screen.height}`, dpr: devicePixelRatio,
   online: navigator.onLine, bluetooth: 'bluetooth' in navigator,
+  bluetoothGetDevices: typeof navigator.bluetooth?.getDevices === 'function',
 });
 appVersion().then(version => setEnv({ version }));
 addEventListener('error', e => trace('error', `${e.message} at ${e.filename}:${e.lineno}:${e.colno}`, e.error?.stack));
@@ -117,7 +119,16 @@ robot.addEventListener('connection', e => {
 robot.addEventListener('message', updateConn);
 runner.addEventListener('update', updateConn);
 
+// Double beep when a new batch goes out, so the pause after it is expected.
+// Sound needs a tap first; every tap keeps the audio unlocked.
+document.addEventListener('pointerdown', unlockAudio, { capture: true, passive: true });
+runner.addEventListener('batch', e => {
+  trace('drill', `batch ${e.detail.batchNo} sent${store.settings.batchBeep ? ', beep' : ''}`);
+  if (store.settings.batchBeep) beep();
+});
+
 export async function connect() {
+  if (robot.connection === 'connecting') toast('Still connecting to the robot…');
   if (robot.connection !== 'disconnected') return robot.connection === 'ready';
   if (robot instanceof BleRobot && !BleRobot.supported) {
     toast('Web Bluetooth is not available. Use Chrome or Edge on Android/Windows, or open with ?mock to try the simulator.', 5000);
@@ -155,6 +166,17 @@ $('#btn-conn').addEventListener('click', async () => {
 if (robot instanceof MockRobot) document.title += ' (simulator)';
 updateConn();
 render();
+
+// After a refresh, reopen the robot used last (no chooser needed), unless it
+// was disconnected on purpose.
+if (robot instanceof BleRobot && BleRobot.remembered) {
+  if (BleRobot.canReconnect) {
+    toast(`Reconnecting to ${BleRobot.remembered.name}…`);
+    robot.reconnect().then(ok => { if (!ok) toast('Could not reconnect. Tap Offline to connect.', 3500); });
+  } else {
+    trace('ble', 'auto-reconnect unavailable: this browser has no navigator.bluetooth.getDevices()');
+  }
+}
 
 // Cloud drill sync (Settings → Cloud sync). A change from another device
 // redraws the drill list; other screens pick it up when next opened.
